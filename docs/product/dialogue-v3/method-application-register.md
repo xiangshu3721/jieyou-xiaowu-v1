@@ -18,7 +18,7 @@
 | APP-FOCUS-01 | SRC-MIRROR-01 p4 | 多条困扰交织、焦点确认/调整、用户选择换题 | 低介入聚焦，不强制选题；由用户确认，Issue 由专用模块控制。细则见 [MM-02-focus.md](method-cards/MM-02-focus.md) | [16 场景 + 4 多轮轨迹](method-cards/MM-02-focus-cases.md) |
 | APP-QUANT-01 | SRC-MIRROR-01 p4 | 用户明确希望衡量程度 | 量化可选；不能每轮要求打分 | 不发无关量表 |
 | APP-CLARIFY-01 | SRC-MIRROR-01 p5 | 表达模糊或纠正理解 | 以最新确认事实为准，不暗设归因 | 纠正后不沿用旧结论 |
-| APP-OPEN-01 | SRC-MIRROR-01 p5–6 | 普通探索且存在值得探索的未知 | 真开放、与上下文相关、少而有价值 | 不预设 A/B |
+| APP-OPEN-01 | SRC-MIRROR-01 p5–6 | 普通探索且存在值得探索的未知 | 真开放、与上下文相关、少而有价值，见 [MM-05 总控规则](method-cards/MM-05-open-question-core.md) | [场景及多轮验收](method-cards/MM-05-open-question-cases.md) |
 | APP-OPEN-02 | 产品最新要求 | 用户明确“你来问/你倒是问啊” | 本轮实际提出一个有价值开放问题，硬边界除外 | 最终 reply 真的包含有效提问 |
 | APP-LISTEN-01 | SRC-MIRROR-01 p6–7 | 用户需要表达或不愿被推动 | 抱持、允许留白；不消极空话 | 具体回应而非模板 |
 | APP-EMPATHY-01 | SRC-MIRROR-01 p7–8 | 有真实情绪线索需要承接 | 不假装 AI 自己有情绪，不每轮重复 | 语言不夸张 |

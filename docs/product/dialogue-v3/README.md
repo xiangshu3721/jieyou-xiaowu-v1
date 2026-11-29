@@ -25,6 +25,14 @@
 
 **重要**：内测用户对话不得默认作为训练样本；本批文档不代表 V3 已开发或新 Pages 版本已发布。
 
+## 当前进度与下一优先级（2026-11-29）
+
+- [current-roadmap-2026-11-29.md](current-roadmap-2026-11-29.md)：区分 v1.9.0 已发布能力与 V3.1 设计状态，记录下一步优先级。
+- [method-cards/MM-05-open-question-core.md](method-cards/MM-05-open-question-core.md)：开放式提问总控规则与上下游责任划分，DESIGN_DRAFT。
+- [method-cards/MM-05-open-question-cases.md](method-cards/MM-05-open-question-cases.md)：16 个虚构场景、5 条多轮轨迹，设计用例 NOT_TESTED。
+
+当前先做 MM-05 开放式提问质量，再细化 MM-04 厘清、MM-03 量化；不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
+
 ## 当前阶段交付物（A02 / A03）
 
 | 文件 | 用途 | 状态 |
