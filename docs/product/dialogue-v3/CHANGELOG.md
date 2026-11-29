@@ -2,6 +2,15 @@
 
 > 每完成一步先归档，再复核，再决定是否进入开发。这里记录的是**实际存入仓库的设计状态**，不等于完成实施。
 
+## 2026-11-29｜D4.4/A03 · MM-05 Q04「魔法棒提问」单方法细化（设计 v0.1）
+
+- 核对原始《镜像技术(1).pdf》第 5 页 Q04「魔法棒提问」：假设时间、资源等条件，询问会怎么做；原典未要求强迫积极或把假设变成现实方案。
+- 新增 method-cards/MM-05-Q04-magic-wand.md：12 条规则，明确只放宽已确认的一项限制、用户愿望/现实条件/暂时假设分离、拒绝想象与退出、JTBD/DialogueAct 责任边界。
+- 新增 method-cards/MM-05-Q04-magic-wand-cases.md：18 个虚构案例、5 条跨轮轨迹，全部 NOT_TESTED。
+- 更新 README、mirror-method-mapping、current-roadmap 与 MM-05 总控索引；保持原典 Q01～Q08 名称不变、Q01～Q03 文件未改写。
+- 没有改动正式运行代码、Prompt、CloudBase、Pages、真实用户数据或训练参数。
+- 状态 DESIGN_DRAFT / PRODUCT_NOT_APPROVED / ALL_EXECUTION_NOT_TESTED。NEXT：Q05「刻度尺」，并与 MM-03 量化保持职责分离。
+
 ## 2026-11-29｜D4.3/A03 · MM-05 Q03「最好和最差」单方法细化（设计 v0.1）
 
 - 核对原始《镜像技术(1).pdf》第 5 页「最好和最差」：探索某个决策或行动可能的最好和最差结果，帮助探索者看清局面；原典未规定必须成对提问。
