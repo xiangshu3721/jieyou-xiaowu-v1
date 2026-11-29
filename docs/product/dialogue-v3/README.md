@@ -32,6 +32,8 @@
 - [method-cards/MM-05-open-question-cases.md](method-cards/MM-05-open-question-cases.md)：16 个虚构场景、5 条多轮轨迹，设计用例 NOT_TESTED。
 - [method-cards/MM-05-Q01-fact.md](method-cards/MM-05-Q01-fact.md)：Q01「了解事实」12 条细则、事实四态和停止追问机制，DESIGN_DRAFT。
 - [method-cards/MM-05-Q01-fact-cases.md](method-cards/MM-05-Q01-fact-cases.md)：18 个虚构情境与 5 条多轮轨迹，NOT_TESTED。
+- [method-cards/MM-05-Q02-feeling.md](method-cards/MM-05-Q02-feeling.md)：Q02「挖掘感受」12 条规则、用户感受/模型推测区分、退出机制，DESIGN_DRAFT。
+- [method-cards/MM-05-Q02-feeling-cases.md](method-cards/MM-05-Q02-feeling-cases.md)：18 个虚构场景与 5 组多轮轨迹，NOT_TESTED。
 
 当前先做 MM-05 开放式提问质量，再细化 MM-04 厘清、MM-03 量化；不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
 
