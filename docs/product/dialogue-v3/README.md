@@ -36,7 +36,7 @@
 - [method-cards/MM-05-Q02-feeling-cases.md](method-cards/MM-05-Q02-feeling-cases.md)：18 个虚构场景与 5 组多轮轨迹，NOT_TESTED。
 - [method-cards/MM-05-Q03-best-worst.md](method-cards/MM-05-Q03-best-worst.md)：Q03「最好和最差」12 条规则、期望/担忧/假设区分与避免灾难化的边界，DESIGN_DRAFT。
 - [method-cards/MM-05-Q03-best-worst-cases.md](method-cards/MM-05-Q03-best-worst-cases.md)：18 个虚构情境与 5 条多轮轨迹，NOT_TESTED。
-- [method-cards/MM-05-Q04-magic-wand.md](method-cards/MM-05-Q04-magic-wand.md)：Q04「魔法棒提问」12 条规则，区分愿望、现实约束与假设，DESIGN_DRAFT。
+- [method-cards/MM-05-Q04-magic-wand.md](method-cards/MM-05-Q04-magic-wand.md)：Q04「魔法棒提问」12 条规则，已修正为两种可选入口（已确认限制 / 用户主动邀请愿望想象），DESIGN_DRAFT v0.2。
 - [method-cards/MM-05-Q04-magic-wand-cases.md](method-cards/MM-05-Q04-magic-wand-cases.md)：18 个虚构情境与 5 条多轮轨迹，NOT_TESTED。
 
 当前先做 MM-05 开放式提问质量，再细化 MM-04 厘清、MM-03 量化；不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
