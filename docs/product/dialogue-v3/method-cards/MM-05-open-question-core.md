@@ -115,4 +115,4 @@
 
 ## 8. 下一步
 
-本文件是 MM-05 的**总控模块规则**。Q01 [了解事实规则卡](MM-05-Q01-fact.md)和 Q02 [挖掘感受规则卡](MM-05-Q02-feeling.md) 已形成 DESIGN_DRAFT；对应设计级案例见 [Q01](MM-05-Q01-fact-cases.md) / [Q02](MM-05-Q02-feeling-cases.md)，尚未运行。下一项 Q03「最好和最差」，然后逐一完成 Q04～Q08；后续再做厘清和量化。每次形成成果更新索引、案例和 CHANGELOG，不自动上线。
+本文件是 MM-05 的**总控模块规则**。Q01 [了解事实规则卡](MM-05-Q01-fact.md)和 Q02 [挖掘感受规则卡](MM-05-Q02-feeling.md) 已形成 DESIGN_DRAFT；对应设计级案例见 [Q01](MM-05-Q01-fact-cases.md) / [Q02](MM-05-Q02-feeling-cases.md)，尚未运行。Q03 [最好和最差规则卡](MM-05-Q03-best-worst.md) 及[虚构多轮案例](MM-05-Q03-best-worst-cases.md)已归档 DESIGN_DRAFT（NOT_TESTED）。下一项 Q04「魔法棒提问」，随后逐一完成 Q05～Q08；后续再做厘清和量化。每次形成成果更新索引、案例和 CHANGELOG，不自动上线。
