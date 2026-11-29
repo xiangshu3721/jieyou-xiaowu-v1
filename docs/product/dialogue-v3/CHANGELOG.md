@@ -2,6 +2,15 @@
 
 > 每完成一步先归档，再复核，再决定是否进入开发。这里记录的是**实际存入仓库的设计状态**，不等于完成实施。
 
+## 2026-11-29｜D4.1/A03 · MM-05 Q01「了解事实」单方法细化（设计 v0.1）
+
+- 重读《镜像技术(1).pdf》第 5–6 页，核对“了解事实：通过具体事实提问澄清问题”与开放问法原典；原典原文不改写。
+- 新增 method-cards/MM-05-Q01-fact.md：事实四态（CONFIRMED/CANDIDATE/REJECTED/UNKNOWN）、12 条子规则、输入输出、价值与退出判断。
+- 新增 method-cards/MM-05-Q01-fact-cases.md：18 个虚构场景与 5 条多轮轨迹，全部 NOT_TESTED。
+- 更新 README、mirror-method-mapping、current-roadmap；与 MM-05 总控与 APP-OPEN-01 保持同一规则链。
+- 未改模型、Prompt、前后端、Production、飞书或真实用户数据。
+- 下一项：Q02「挖掘感受」；待产品审查后再独立设计实施与内测。
+
 ## 2026-11-29｜D4/A03 · MM-05 开放式提问总控规则（设计 v0.1）
 
 - 已核实：main `850163a5b2d35f677ba9a63126c61d7f17f3c8bf`，正式 Pages Actions #46209276919 成功；V3.1 PR #78 仍为 Draft，未合并。
