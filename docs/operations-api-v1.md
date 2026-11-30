@@ -4,6 +4,8 @@
 
 This endpoint is for the ASVA server only. Do not call it from an ASVA browser bundle and do not expose its bearer token. The endpoint intentionally does not grant ASVA browser CORS access.
 
+The production schema change is the reviewed CloudBase migration at `cloudbase/migrations/20261130131000_operations_analytics.sql`; it is not executed by normal application startup.
+
 ## Request
 
 `GET /api/admin/operations/overview?range=today|7d|30d`
