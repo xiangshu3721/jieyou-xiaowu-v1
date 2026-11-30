@@ -4,6 +4,7 @@ import type { BookingCaseSnapshot, ChatResponse, ConversationAnalysis, IssueLife
 import { wantsHumanBooking } from '../shared.js';
 import { addMessage, clearLocalMessages, createFreshIssue, getOrCreateSession, issueFromAnalysis, listMessages, markIssueBookingSubmitted, moveMessageToIssue, readPendingBooking, savePendingBooking, saveSessionLifecycle, saveSessionProfile, saveSessionUnderstanding, shouldStartFreshIssueAfterBooking, type LocalMessage, type LocalSession } from './storage.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, setLearningConsent, sendLearningEvent, sendLearningReview } from './learning.js';
+import { operationsIdentity } from './operations-analytics.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from './growth.js';
 import { GrowthAdminPage, GrowthPage } from './growth-page.js';
 import { readAppRoute } from './router.js';
@@ -620,7 +621,7 @@ function ChatPage() {
         handoff_offered: issue.handoff_offered, handoff_state: issue.handoff_state,
         booking_case_id: issue.booking_case_id, user_turn_count: issue.user_turn_count,
       }));
-      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current }) });
+      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current, operationsAnalytics: operationsIdentity(userMessage.id) }) });
       const remainingReplyingTime = 900 - (performance.now() - replyingStartedAt);
       if (remainingReplyingTime > 0 && !await wait(remainingReplyingTime, requestController.signal)) return;
       if (!mountedRef.current) return;
@@ -888,7 +889,7 @@ function BookingPage() {
       const recovery = await submitAppointmentWithRecovery(
         () => api<AppointmentResponse>('/api/appointments', {
           method: 'POST',
-          body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })) }),
+          body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })), operationsAnalytics: operationsIdentity() }),
         }),
         () => api<AppointmentResponse>(`/api/appointments/${encodeURIComponent(requestId)}/status`),
         finalizeRemoteSubmission,

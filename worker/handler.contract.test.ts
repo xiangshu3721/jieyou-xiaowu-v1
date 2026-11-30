@@ -80,6 +80,25 @@ describe('worker handler API 契约', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('运营概览必须使用独立令牌，存储未配置时不泄露细节', async () => {
+    const denied = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=7d'), { ...baseEnv, OPERATIONS_API_TOKEN: 'operations-only-token' });
+    expect(denied.status).toBe(401);
+    const unavailable = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=7d', { headers: { Authorization: 'Bearer operations-only-token' } }), { ...baseEnv, OPERATIONS_API_TOKEN: 'operations-only-token' });
+    expect(unavailable.status).toBe(503);
+    expect(await json(unavailable)).toMatchObject({ code: 'OPERATIONS_STORE_UNAVAILABLE' });
+  });
+
+  it('运营统计写入失败不影响正常聊天', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('analytics storage down'));
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":"我在听，你愿意从最难的部分说起吗？"}'));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      messages: [{ role: 'user', content: '最近工作压力很大。' }],
+      operationsAnalytics: { visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456', eventId: 'event_1234567890123456' },
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret' });
+    expect(response.status).toBe(200);
+    expect((await json(response)).reply).toContain('我在听');
+  });
+
   it('chat 返回正常结构，并将 DeepSeek 错误转为稳定契约', async () => {
     fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":"我听见了，我们可以先把这件事理清。"}'));
     const response = await handleApi(request('/api/chat', 'POST', {

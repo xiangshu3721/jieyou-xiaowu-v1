@@ -6,7 +6,9 @@ import { currentJobShadowFromAnalysis } from '../server/current-job.js';
 import { modelGuidanceFor } from '../server/model-guidance.js';
 import { deleteLearningSession, learningDashboard, recordLearningEvent, recordMentorFeedback, reviewConversation, runLearningInsights } from '../server/learning-service.js';
 import { createCloudBaseLearningStore } from './learning-store.js';
+import { createCloudBaseOperationsStore } from './operations-analytics-store.js';
 import { createCloudBaseGrowthStore } from './growth-store.js';
+import { operationsRange, protectedAnalyticsHash, validAnalyticsIdentifier, validTopic, type OperationsStore } from '../server/operations-analytics.js';
 import { clearGrowthWatch, deleteGrowthMemory, generateGrowthSnapshot, recordGrowthEvent, recordGrowthFeedback, recentGrowth, saveGrowthWatch } from '../server/growth-service.js';
 import { promptMetadata, prompts } from './prompts.js';
 
@@ -32,6 +34,9 @@ export interface WorkerEnv {
   GROWTH_TABLE_PREFIX?: string;
   GROWTH_ENABLED?: string;
   LEARNING_ENABLED?: string;
+  OPERATIONS_ENABLED?: string;
+  OPERATIONS_API_TOKEN?: string;
+  OPERATIONS_HASH_SECRET?: string;
   DB?: D1Database;
 }
 
@@ -61,6 +66,7 @@ const requestCounts = new Map<string, { count: number; resetAt: number }>();
 let feishuTokenCache: { token: string; expiresAt: number } | null = null;
 let learningStoreCache: { key: string; store: ReturnType<typeof createCloudBaseLearningStore> } | null = null;
 let growthStoreCache: { key: string; store: ReturnType<typeof createCloudBaseGrowthStore> } | null = null;
+let operationsStoreCache: { key: string; store: ReturnType<typeof createCloudBaseOperationsStore> } | null = null;
 
 function json(status: number, body: unknown, request?: Request) {
   const corsHeaders: Record<string, string> = request?.headers.get('Origin') === productionOrigin
@@ -174,6 +180,7 @@ function configurationStatus(env: WorkerEnv) {
     d1Configured: Boolean(env.DB),
     learningConfigured: env.LEARNING_ENABLED !== 'false' && Boolean(env.CLOUDBASE_APIKEY && env.CLOUDBASE_ENV_ID),
     growthConfigured: env.GROWTH_ENABLED !== 'false' && Boolean(env.CLOUDBASE_APIKEY && env.CLOUDBASE_ENV_ID),
+    operationsConfigured: env.OPERATIONS_ENABLED === 'true' && Boolean(env.CLOUDBASE_APIKEY && env.CLOUDBASE_ENV_ID && env.OPERATIONS_API_TOKEN && env.OPERATIONS_HASH_SECRET),
     devConfigured: Boolean(env.DEV_TOKEN),
   };
 }
@@ -194,6 +201,61 @@ function growthStoreFor(env: WorkerEnv) {
   const store = createCloudBaseGrowthStore(env);
   growthStoreCache = { key, store };
   return store;
+}
+
+function operationsStoreFor(env: WorkerEnv) {
+  if (env.OPERATIONS_ENABLED !== 'true') return null;
+  const key = `${env.CLOUDBASE_ENV_ID || ''}:${env.CLOUDBASE_APIKEY || ''}`;
+  if (operationsStoreCache?.key === key) return operationsStoreCache.store;
+  const store = createCloudBaseOperationsStore(env);
+  operationsStoreCache = { key, store };
+  return store;
+}
+
+function isOperationsAuthorized(request: Request, env: WorkerEnv) {
+  return Boolean(env.OPERATIONS_API_TOKEN && request.headers.get('Authorization') === `Bearer ${env.OPERATIONS_API_TOKEN}`);
+}
+
+async function bestEffort(operation: Promise<unknown>) {
+  await Promise.race([
+    operation.catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 180)),
+  ]);
+}
+
+function analyticsIdentity(body: Record<string, unknown>) {
+  const value = body.operationsAnalytics;
+  if (!value || typeof value !== 'object') return null;
+  const input = value as Record<string, unknown>;
+  return validAnalyticsIdentifier(input.visitorId) && validAnalyticsIdentifier(input.sessionId)
+    ? { visitorId: input.visitorId, sessionId: input.sessionId, eventId: validAnalyticsIdentifier(input.eventId) ? input.eventId : null }
+    : null;
+}
+
+async function recordOperationsTurn(env: WorkerEnv, body: Record<string, unknown>, topic: unknown) {
+  try {
+    const store = operationsStoreFor(env); const identity = analyticsIdentity(body);
+    if (!store || !identity?.eventId || !env.OPERATIONS_HASH_SECRET) return;
+    await bestEffort(store.recordChatTurn({
+      event_id: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `event:${identity.eventId}`),
+      visitor_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `visitor:${identity.visitorId}`),
+      session_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session:${identity.sessionId}`),
+      occurred_at: new Date().toISOString(), primary_topic: validTopic(topic) ? topic : null,
+    }));
+  } catch { /* analytics must never alter chat */ }
+}
+
+async function recordOperationsBooking(env: WorkerEnv, body: Record<string, unknown>, requestId: string) {
+  try {
+    const store = operationsStoreFor(env); const identity = analyticsIdentity(body);
+    if (!store || !identity || !env.OPERATIONS_HASH_SECRET) return;
+    await bestEffort(store.recordBookingSuccess({
+      booking_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `booking:${requestId}`),
+      visitor_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `visitor:${identity.visitorId}`),
+      session_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session:${identity.sessionId}`),
+      occurred_at: new Date().toISOString(),
+    }));
+  } catch { /* analytics must never alter a confirmed booking */ }
 }
 
 function clientKey(request: Request) {
@@ -484,6 +546,16 @@ export async function handleApi(request: Request, env: WorkerEnv) {
     return json(result.status, result.body, request);
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/admin/operations/overview') {
+    if (!isOperationsAuthorized(request, env)) return json(401, { error: '需要运营统计访问令牌' }, request);
+    const rangeValue = url.searchParams.get('range');
+    if (rangeValue !== null && !['today', '7d', '30d'].includes(rangeValue)) return json(400, { error: '统计范围仅支持 today、7d 或 30d' }, request);
+    const store = operationsStoreFor(env);
+    if (!store || !env.OPERATIONS_HASH_SECRET) return json(503, { error: '运营统计存储尚未配置', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request);
+    try { return json(200, await store.overview(operationsRange(rangeValue)), request); }
+    catch { return json(500, { error: '运营统计暂时不可用', code: 'OPERATIONS_OVERVIEW_UNAVAILABLE' }, request); }
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/learning/insights/run') {
     if (!isDevAuthorized(request, env)) return json(401, { error: '需要 /dev 调试口令' }, request);
     const result = await runLearningInsights(learningStoreFor(env), env.PROMPT_VERSION || 'v1.9.0');
@@ -623,6 +695,9 @@ export async function handleApi(request: Request, env: WorkerEnv) {
       });
       let baseline = resolution.awaiting_topic ? resetForAwaitingTopic(rawBaseline, resolution.previous_issue_id) : annotateAnalysis(rawBaseline, resolution);
       if (resolution.control_intent === 'DECLINE_HANDOFF' || (resolution.issue_action !== 'CREATE_NEW' && targetIssue.handoff_state === 'DECLINED' && resolution.control_intent !== 'ACCEPT_HANDOFF')) baseline = applyDeclinedHandoff(baseline);
+      // Statistics retain only a salted identifier, timestamp and finite topic.
+      // Storage failure is deliberately isolated from every chat response path.
+      await recordOperationsTurn(env, body, baseline.primary_topic);
       // JTBD-01 影子模式：单个集中开关，覆盖所有 HTTP 200 正常与控制回复。
       // 默认（未带 currentJobShadow）完全不变；开启时只附加 analysis.current_job。
       const currentJobShadowEnabled = body.currentJobShadow === true;
@@ -769,6 +844,7 @@ export async function handleApi(request: Request, env: WorkerEnv) {
         if (existing) return json(200, { ok: true, requestId: input.requestId, recordId: existing.recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted', idempotent: true }, request);
         try {
           const recordId = await createFeishuAppointment(env, input);
+          await recordOperationsBooking(env, body, input.requestId);
           return json(200, { ok: true, requestId: input.requestId, recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted' }, request);
         } catch (error) {
           // 网络超时后先回查，避免用户重试时再次创建同一预约。
@@ -786,6 +862,7 @@ export async function handleApi(request: Request, env: WorkerEnv) {
       try {
         const recordId = await createFeishuAppointment(env, input);
         await saveAppointmentState(env.DB, { requestId: input.requestId, status: 'submitted', recordId, createdAt: claim.state?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
+        await recordOperationsBooking(env, body, input.requestId);
         return json(200, { ok: true, requestId: input.requestId, recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted' }, request);
       } catch (error) {
         const message = error instanceof ExternalServiceError ? error.message : '预约写入失败，请稍后重试';
