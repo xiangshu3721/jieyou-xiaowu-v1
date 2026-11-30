@@ -88,6 +88,39 @@ describe('worker handler API 契约', () => {
     expect(await json(unavailable)).toMatchObject({ code: 'OPERATIONS_STORE_UNAVAILABLE' });
   });
 
+  it('运营概览返回 operations.v1 的聚合字段，不返回明细', async () => {
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const statement = JSON.parse(String(init?.body)).sql as string;
+      if (statement.includes('latest AS')) {
+        return new Response(JSON.stringify([{ code: 'CAREER', sessions: '3' }]), { status: 200 });
+      }
+      return new Response(JSON.stringify([{
+        active_visitors: '4', sessions: '5', avg_turns: '2.4', avg_seconds: '96',
+        booking_visitors: '2', attributed_visitors: '1', first_visitors: '3', returning_visitors: '1',
+      }]), { status: 200 });
+    });
+    const response = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=30d', {
+      headers: { Authorization: 'Bearer operations-only-token' },
+    }), {
+      ...baseEnv,
+      OPERATIONS_ENABLED: 'true', OPERATIONS_API_TOKEN: 'operations-only-token', OPERATIONS_HASH_SECRET: 'test-hash-secret',
+    });
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      schema_version: 'operations.v1', timezone: 'Asia/Shanghai',
+      range: { key: '30d', timezone: 'Asia/Shanghai' },
+      metrics: {
+        active_anonymous_visitors: 4, valid_chat_sessions: 5, average_effective_turns: 2.4,
+        average_effective_interaction_seconds: 96, successful_booking_visitors: 2,
+        chat_attributed_booking_visitors: 1, human_booking_conversion_rate: 25,
+      },
+      profiles: { first_use_visitors: 3, returning_visitors: 1, primary_concern_categories: [{ code: 'CAREER', sessions: 3, share: 60 }] },
+    });
+    expect(JSON.stringify(body)).not.toContain('visitor_hash');
+    expect(JSON.stringify(body)).not.toContain('session_hash');
+  });
+
   it('运营统计写入失败不影响正常聊天', async () => {
     fetchMock.mockRejectedValueOnce(new Error('analytics storage down'));
     fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":"我在听，你愿意从最难的部分说起吗？"}'));
@@ -1789,6 +1822,24 @@ describe('worker handler API 契约', () => {
     expect(response.status).toBe(409);
     expect(await json(response)).toMatchObject({ code: 'SAFETY_GATE_BLOCKED', safety_status: 'URGENT' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('飞书预约失败不写入成功预约统计', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 'mock-tenant-token', expire: 7_200 }), { status: 200 });
+      if (url.includes('/records?filter=')) return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 });
+      if ((init?.method || 'GET') === 'POST' && url.endsWith('/records')) return new Response(JSON.stringify({ code: 999, msg: 'mock write failure' }), { status: 200 });
+      if (url.includes('tcloudbasegateway.com')) throw new Error('statistics must not run for a failed booking');
+      throw new Error(`unexpected mock request: ${url}`);
+    });
+    const response = await handleApi(request('/api/appointments', 'POST', {
+      requestId: 'operations-failed-booking-001', nickname: 'Mock User', contact: 'mock@example.invalid',
+      concern: '仅验证失败预约不计入运营统计。', consent: true,
+      operationsAnalytics: { visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456' },
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret' });
+    expect(response.status).toBe(502);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('tcloudbasegateway.com'))).toBe(false);
   });
 
   it('JTBD-01 影子模式：默认请求不写 current_job，开启 currentJobShadow 才附加且回复逐字不变', async () => {
