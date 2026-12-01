@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mergeProductionOperationsConfig, operationsKeys, operationsTableId } from './production-operations-config.mjs';
+import { mergeProductionOperationsConfig, operationsKeys, operationsTableId, productionConfigUpdateArgs } from './production-operations-config.mjs';
 
 const existing = {
   envId: 'root-journey-prod-d4d7pzd0a8f805',
@@ -23,6 +23,14 @@ const additions = {
 };
 
 describe('production operations configuration merge', () => {
+  it('updates only the production function, merging environment variables without interactive prompts', () => {
+    assert.deepEqual(productionConfigUpdateArgs(), [
+      'config', 'update', 'fn', 'jieyou-http-api',
+      '--env-id', 'root-journey-prod-d4d7pzd0a8f805',
+      '--env-mode', 'merge', '--yes', '--json',
+    ]);
+  });
+
   it('preserves every existing value and adds only the four disabled operations keys', () => {
     const { merged, diff } = mergeProductionOperationsConfig(existing, additions);
     const variables = merged.functions[0].envVariables;

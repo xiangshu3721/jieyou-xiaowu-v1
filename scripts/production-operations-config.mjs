@@ -116,6 +116,11 @@ function makeAdditions(apply) {
   };
 }
 
+export function productionConfigUpdateArgs() {
+  // Explicitly preserve all existing variables and bypass CloudBase's interactive prompts.
+  return ['config', 'update', 'fn', productionFunctionName, '--env-id', productionEnvironmentId, '--env-mode', 'merge', '--yes', '--json'];
+}
+
 async function readConfig(tcb, cwd, output) {
   await run(tcb, ['config', 'pull', 'fn', productionFunctionName, '--env-id', productionEnvironmentId, '--output', output, '--json'], cwd);
   return JSON.parse(await readFile(output, 'utf8'));
@@ -138,7 +143,7 @@ async function main() {
 
     const configPath = path.join(tempDir, 'cloudbaserc.json');
     await writeFile(configPath, JSON.stringify(merged, null, 2));
-    await run(tcb, ['config', 'update', 'fn', productionFunctionName, '--json'], tempDir);
+    await run(tcb, productionConfigUpdateArgs(), tempDir);
     const after = await readConfig(tcb, root, path.join(tempDir, 'after.json'));
     const afterVariables = targetFunction(after).envVariables;
     const expectedVariables = targetFunction(merged).envVariables;
