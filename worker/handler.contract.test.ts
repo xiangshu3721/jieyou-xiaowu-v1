@@ -80,6 +80,110 @@ describe('worker handler API 契约', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('运营概览必须使用独立令牌，存储未配置时不泄露细节', async () => {
+    const denied = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=7d'), { ...baseEnv, OPERATIONS_API_TOKEN: 'operations-only-token' });
+    expect(denied.status).toBe(401);
+    const unavailable = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=7d', { headers: { Authorization: 'Bearer operations-only-token' } }), { ...baseEnv, OPERATIONS_API_TOKEN: 'operations-only-token' });
+    expect(unavailable.status).toBe(503);
+    expect(await json(unavailable)).toMatchObject({ code: 'OPERATIONS_STORE_UNAVAILABLE' });
+  });
+
+  it('运营概览返回 operations.v1 的聚合字段，不返回明细', async () => {
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(_input);
+      if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 'mock-tenant-token', expire: 7_200 }), { status: 200 });
+      const filter = decodeURIComponent(new URL(url).searchParams.get('filter') || '');
+      const now = Date.now(); const older = now - 45 * 24 * 60 * 60 * 1_000;
+      if (filter.includes('CHAT_SESSION')) return new Response(JSON.stringify({ code: 0, data: { items: [
+        ['a', 'visitor-a', 2, 90, 'CAREER', now - 2_000], ['b', 'visitor-b', 3, 120, 'CAREER', now], ['c', 'visitor-c', 2, 100, 'CAREER', now], ['d', 'visitor-d', 2, 80, 'EMOTION', now], ['e', 'visitor-d', 3, 90, 'EMOTION', now],
+      ].map(([key, visitor, turns, seconds, topic, first]) => ({ record_id: `rec-${key}`, fields: { '记录类型': 'CHAT_SESSION', '唯一记录键': `session-${key}`, '匿名访客哈希': visitor, '匿名会话哈希': `session-${key}`, '访客首次聊天时间': visitor === 'visitor-d' ? older : now, '首次聊天时间': first, '最后互动时间': now, '有效互动轮次': turns, '有效互动秒数': seconds, '主要困扰TopicCode': topic } })), has_more: false } }), { status: 200 });
+      return new Response(JSON.stringify({ code: 0, data: { items: [
+        { record_id: 'rec-booking-a', fields: { '记录类型': 'BOOKING_SUCCESS', '唯一记录键': 'booking-a', '匿名访客哈希': 'visitor-a', '匿名会话哈希': 'session-a', '预约成功时间': now + 1_000 } },
+        { record_id: 'rec-booking-direct', fields: { '记录类型': 'BOOKING_SUCCESS', '唯一记录键': 'booking-direct', '匿名访客哈希': 'visitor-direct', '匿名会话哈希': 'session-direct', '预约成功时间': now } },
+      ], has_more: false } }), { status: 200 });
+    });
+    const response = await handleApi(new Request('https://staging.test/api/admin/operations/overview?range=30d', {
+      headers: { Authorization: 'Bearer operations-only-token' },
+    }), {
+      ...baseEnv,
+      OPERATIONS_ENABLED: 'true', OPERATIONS_API_TOKEN: 'operations-only-token', OPERATIONS_HASH_SECRET: 'test-hash-secret', OPERATIONS_FEISHU_TABLE_ID: 'tbl-operations-test',
+    });
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      schema_version: 'operations.v1', timezone: 'Asia/Shanghai',
+      range: { key: '30d', timezone: 'Asia/Shanghai' },
+      metrics: {
+        active_anonymous_visitors: 4, valid_chat_sessions: 5, average_effective_turns: 2.4,
+        average_effective_interaction_seconds: 96, successful_booking_visitors: 2,
+        chat_attributed_booking_visitors: 1, human_booking_conversion_rate: 25,
+      },
+      profiles: { first_use_visitors: 3, returning_visitors: 1, primary_concern_categories: [{ code: 'CAREER', sessions: 3, share: 60 }] },
+    });
+    expect(JSON.stringify(body)).not.toContain('visitor_hash');
+    expect(JSON.stringify(body)).not.toContain('session_hash');
+  });
+
+  it('运营统计写入不在聊天请求链路中', async () => {
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":"我在听，你愿意从最难的部分说起吗？"}'));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      messages: [{ role: 'user', content: '最近工作压力很大。' }],
+      operationsAnalytics: { visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456', eventId: 'event_1234567890123456' },
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret', OPERATIONS_FEISHU_TABLE_ID: 'tbl-operations-test' });
+    expect(response.status).toBe(200);
+    expect((await json(response)).reply).toContain('我在听');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('匿名会话检查点写入专用飞书表，不含聊天正文', async () => {
+    let createdFields: Record<string, unknown> | undefined;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 'mock-tenant-token', expire: 7_200 }), { status: 200 });
+      if (url.includes('/tbl-operations-test/records?filter=')) return new Response(JSON.stringify({ code: 0, data: { items: [], has_more: false } }), { status: 200 });
+      if (init?.method === 'POST' && url.includes('/tbl-operations-test/records?client_token=')) {
+        createdFields = JSON.parse(String(init.body)).fields;
+        return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'rec-operations-session' } } }), { status: 200 });
+      }
+      throw new Error(`unexpected mock request: ${url}`);
+    });
+    const response = await handleApi(request('/api/operations/checkpoint', 'POST', {
+      operationsAnalytics: {
+        visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456', eventId: 'event_1234567890123456',
+        visitorFirstChatAt: '2026-11-30T01:00:00.000Z', firstChatAt: '2026-11-30T01:00:00.000Z', lastInteractionAt: '2026-11-30T01:02:00.000Z',
+        effectiveTurns: 2, effectiveSeconds: 120, primaryTopic: 'CAREER',
+      },
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret', OPERATIONS_FEISHU_TABLE_ID: 'tbl-operations-test' });
+    expect(response.status).toBe(204);
+    expect(createdFields).toMatchObject({ '记录类型': 'CHAT_SESSION', '有效互动轮次': 2, '有效互动秒数': 120, '主要困扰TopicCode': 'CAREER' });
+    expect(JSON.stringify(createdFields)).not.toContain('最近工作压力');
+    expect(JSON.stringify(createdFields)).not.toContain('visitor_1234567890123456');
+  });
+
+  it('预约仅在原预约飞书成功后签发统计回执，再单独写入成功事件', async () => {
+    let appointmentCreates = 0; let bookingFields: Record<string, unknown> | undefined;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 'mock-tenant-token', expire: 7_200 }), { status: 200 });
+      if (url.includes('/tbl-staging-test/records?filter=')) return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 });
+      if (init?.method === 'POST' && url.endsWith('/tbl-staging-test/records')) { appointmentCreates += 1; return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'rec-appointment' } } }), { status: 200 }); }
+      if (url.includes('/tbl-operations-test/records?filter=')) return new Response(JSON.stringify({ code: 0, data: { items: [], has_more: false } }), { status: 200 });
+      if (init?.method === 'POST' && url.includes('/tbl-operations-test/records?client_token=')) { bookingFields = JSON.parse(String(init.body)).fields; return new Response(JSON.stringify({ code: 0, data: { record: { record_id: 'rec-operations-booking' } } }), { status: 200 }); }
+      throw new Error(`unexpected mock request: ${url}`);
+    });
+    const identity = { visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456' };
+    const appointment = await handleApi(request('/api/appointments', 'POST', {
+      requestId: 'operations-booking-request-001', nickname: 'Mock User', contact: 'mock@example.invalid', concern: '仅用于统计回执测试。', consent: true, operationsAnalytics: identity,
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret', OPERATIONS_FEISHU_TABLE_ID: 'tbl-operations-test' });
+    const appointmentBody = await json(appointment);
+    expect(appointment.status).toBe(200);
+    expect(appointmentCreates).toBe(1);
+    expect(bookingFields).toBeUndefined();
+    const event = await handleApi(request('/api/operations/booking-success', 'POST', { operationsAnalytics: identity, requestId: 'operations-booking-request-001', receipt: appointmentBody.operationsBookingReceipt }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret', OPERATIONS_FEISHU_TABLE_ID: 'tbl-operations-test' });
+    expect(event.status).toBe(204);
+    expect(bookingFields).toMatchObject({ '记录类型': 'BOOKING_SUCCESS' });
+  });
+
   it('chat 返回正常结构，并将 DeepSeek 错误转为稳定契约', async () => {
     fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":"我听见了，我们可以先把这件事理清。"}'));
     const response = await handleApi(request('/api/chat', 'POST', {
@@ -1770,6 +1874,24 @@ describe('worker handler API 契约', () => {
     expect(response.status).toBe(409);
     expect(await json(response)).toMatchObject({ code: 'SAFETY_GATE_BLOCKED', safety_status: 'URGENT' });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('飞书预约失败不写入成功预约统计', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) return new Response(JSON.stringify({ code: 0, tenant_access_token: 'mock-tenant-token', expire: 7_200 }), { status: 200 });
+      if (url.includes('/records?filter=')) return new Response(JSON.stringify({ code: 0, data: { items: [] } }), { status: 200 });
+      if ((init?.method || 'GET') === 'POST' && url.endsWith('/records')) return new Response(JSON.stringify({ code: 999, msg: 'mock write failure' }), { status: 200 });
+      if (url.includes('tcloudbasegateway.com')) throw new Error('statistics must not run for a failed booking');
+      throw new Error(`unexpected mock request: ${url}`);
+    });
+    const response = await handleApi(request('/api/appointments', 'POST', {
+      requestId: 'operations-failed-booking-001', nickname: 'Mock User', contact: 'mock@example.invalid',
+      concern: '仅验证失败预约不计入运营统计。', consent: true,
+      operationsAnalytics: { visitorId: 'visitor_1234567890123456', sessionId: 'session_1234567890123456' },
+    }), { ...baseEnv, OPERATIONS_ENABLED: 'true', OPERATIONS_HASH_SECRET: 'test-hash-secret' });
+    expect(response.status).toBe(502);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('tcloudbasegateway.com'))).toBe(false);
   });
 
   it('JTBD-01 影子模式：默认请求不写 current_job，开启 currentJobShadow 才附加且回复逐字不变', async () => {

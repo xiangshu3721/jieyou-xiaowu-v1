@@ -6,7 +6,9 @@ import { currentJobShadowFromAnalysis } from '../server/current-job.js';
 import { modelGuidanceFor } from '../server/model-guidance.js';
 import { deleteLearningSession, learningDashboard, recordLearningEvent, recordMentorFeedback, reviewConversation, runLearningInsights } from '../server/learning-service.js';
 import { createCloudBaseLearningStore } from './learning-store.js';
+import { FeishuOperationsStore, type BitablePage, type BitableRecord } from './feishu-operations-store.js';
 import { createCloudBaseGrowthStore } from './growth-store.js';
+import { ACTIVE_GAP_SECONDS, operationsRange, protectedAnalyticsHash, validAnalyticsIdentifier, validAnalyticsTimestamp, validAnalyticsTotal, validTopic, type OperationsStore } from '../server/operations-analytics.js';
 import { clearGrowthWatch, deleteGrowthMemory, generateGrowthSnapshot, recordGrowthEvent, recordGrowthFeedback, recentGrowth, saveGrowthWatch } from '../server/growth-service.js';
 import { promptMetadata, prompts } from './prompts.js';
 
@@ -32,6 +34,10 @@ export interface WorkerEnv {
   GROWTH_TABLE_PREFIX?: string;
   GROWTH_ENABLED?: string;
   LEARNING_ENABLED?: string;
+  OPERATIONS_ENABLED?: string;
+  OPERATIONS_API_TOKEN?: string;
+  OPERATIONS_HASH_SECRET?: string;
+  OPERATIONS_FEISHU_TABLE_ID?: string;
   DB?: D1Database;
 }
 
@@ -45,7 +51,7 @@ interface StoredAppointmentState {
 }
 
 class ExternalServiceError extends Error {
-  constructor(message: string, public readonly code: 'DEEPSEEK_UNAVAILABLE' | 'FEISHU_UNAVAILABLE') {
+  constructor(message: string, public readonly code: 'DEEPSEEK_UNAVAILABLE' | 'FEISHU_UNAVAILABLE', public readonly remoteCode?: number) {
     super(message);
     this.name = 'ExternalServiceError';
   }
@@ -61,6 +67,7 @@ const requestCounts = new Map<string, { count: number; resetAt: number }>();
 let feishuTokenCache: { token: string; expiresAt: number } | null = null;
 let learningStoreCache: { key: string; store: ReturnType<typeof createCloudBaseLearningStore> } | null = null;
 let growthStoreCache: { key: string; store: ReturnType<typeof createCloudBaseGrowthStore> } | null = null;
+let operationsStoreCache: { key: string; store: OperationsStore | null } | null = null;
 
 function json(status: number, body: unknown, request?: Request) {
   const corsHeaders: Record<string, string> = request?.headers.get('Origin') === productionOrigin
@@ -174,6 +181,7 @@ function configurationStatus(env: WorkerEnv) {
     d1Configured: Boolean(env.DB),
     learningConfigured: env.LEARNING_ENABLED !== 'false' && Boolean(env.CLOUDBASE_APIKEY && env.CLOUDBASE_ENV_ID),
     growthConfigured: env.GROWTH_ENABLED !== 'false' && Boolean(env.CLOUDBASE_APIKEY && env.CLOUDBASE_ENV_ID),
+    operationsConfigured: env.OPERATIONS_ENABLED === 'true' && Boolean(config.feishu.appId && config.feishu.appSecret && config.feishu.appToken && env.OPERATIONS_FEISHU_TABLE_ID && env.OPERATIONS_API_TOKEN && env.OPERATIONS_HASH_SECRET),
     devConfigured: Boolean(env.DEV_TOKEN),
   };
 }
@@ -194,6 +202,87 @@ function growthStoreFor(env: WorkerEnv) {
   const store = createCloudBaseGrowthStore(env);
   growthStoreCache = { key, store };
   return store;
+}
+
+function operationsStoreFor(env: WorkerEnv) {
+  if (env.OPERATIONS_ENABLED !== 'true') return null;
+  const config = apiConfig(env).feishu;
+  const tableId = env.OPERATIONS_FEISHU_TABLE_ID?.trim();
+  if (!config.appId || !config.appSecret || !config.appToken || !tableId) return null;
+  const key = `${config.appId}:${config.appToken}:${tableId}:${config.baseUrl}`;
+  if (operationsStoreCache?.key === key) return operationsStoreCache.store;
+  const store = new FeishuOperationsStore({
+    listRecords: (input) => listFeishuRecords(env, tableId, input),
+    createRecord: (input) => createFeishuRecord(env, tableId, input.fields, input.clientToken),
+    updateRecord: (input) => updateFeishuRecord(env, tableId, input.recordId, input.fields),
+  });
+  operationsStoreCache = { key, store };
+  return store;
+}
+
+function isOperationsAuthorized(request: Request, env: WorkerEnv) {
+  return Boolean(env.OPERATIONS_API_TOKEN && request.headers.get('Authorization') === `Bearer ${env.OPERATIONS_API_TOKEN}`);
+}
+
+function analyticsIdentity(body: Record<string, unknown>) {
+  const value = body.operationsAnalytics;
+  if (!value || typeof value !== 'object') return null;
+  const input = value as Record<string, unknown>;
+  return validAnalyticsIdentifier(input.visitorId) && validAnalyticsIdentifier(input.sessionId)
+    ? { visitorId: input.visitorId, sessionId: input.sessionId, eventId: validAnalyticsIdentifier(input.eventId) ? input.eventId : null }
+    : null;
+}
+
+function analyticsCheckpoint(body: Record<string, unknown>) {
+  const identity = analyticsIdentity(body);
+  const input = body.operationsAnalytics as Record<string, unknown> | undefined;
+  if (!identity || !input || !validAnalyticsTimestamp(input.visitorFirstChatAt) || !validAnalyticsTimestamp(input.firstChatAt) || !validAnalyticsTimestamp(input.lastInteractionAt)
+    || !validAnalyticsTotal(input.effectiveTurns, 10_000) || !validAnalyticsTotal(input.effectiveSeconds, 10_000 * ACTIVE_GAP_SECONDS)
+    || Number(input.effectiveSeconds) > Number(input.effectiveTurns) * ACTIVE_GAP_SECONDS) return null;
+  if (Date.parse(String(input.visitorFirstChatAt)) > Date.parse(String(input.firstChatAt)) || Date.parse(String(input.firstChatAt)) > Date.parse(String(input.lastInteractionAt))) return null;
+  return {
+    ...identity,
+    visitorFirstChatAt: String(input.visitorFirstChatAt), firstChatAt: String(input.firstChatAt), lastInteractionAt: String(input.lastInteractionAt),
+    effectiveTurns: Number(input.effectiveTurns), effectiveSeconds: Number(input.effectiveSeconds),
+    primaryTopic: validTopic(input.primaryTopic) ? input.primaryTopic : null,
+  };
+}
+
+async function recordOperationsCheckpoint(env: WorkerEnv, body: Record<string, unknown>) {
+  const store = operationsStoreFor(env); const checkpoint = analyticsCheckpoint(body);
+  if (!store || !checkpoint || !env.OPERATIONS_HASH_SECRET) return false;
+  const visitorHash = await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `visitor:${checkpoint.visitorId}`);
+  const sessionHash = await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session:${checkpoint.sessionId}`);
+  await store.recordChatSession({
+    record_key: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session-record:${checkpoint.sessionId}`),
+    visitor_hash: visitorHash, session_hash: sessionHash,
+    visitor_first_chat_at: checkpoint.visitorFirstChatAt,
+    first_chat_at: checkpoint.firstChatAt,
+    last_interaction_at: checkpoint.lastInteractionAt,
+    effective_turns: checkpoint.effectiveTurns, effective_seconds: checkpoint.effectiveSeconds,
+    primary_topic: checkpoint.primaryTopic,
+  });
+  return true;
+}
+
+async function bookingReceipt(env: WorkerEnv, body: Record<string, unknown>, requestId: string) {
+  const identity = analyticsIdentity(body);
+  if (!operationsStoreFor(env) || !identity || !env.OPERATIONS_HASH_SECRET) return undefined;
+  return protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `booking-receipt:${requestId}:${identity.visitorId}:${identity.sessionId}`);
+}
+
+async function recordOperationsBooking(env: WorkerEnv, body: Record<string, unknown>, requestId: string, receipt: string) {
+  const store = operationsStoreFor(env); const identity = analyticsIdentity(body);
+  if (!store || !identity || !env.OPERATIONS_HASH_SECRET) return false;
+  const expected = await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `booking-receipt:${requestId}:${identity.visitorId}:${identity.sessionId}`);
+  if (receipt !== expected) return false;
+  await store.recordBookingSuccess({
+    booking_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `booking:${requestId}`),
+    visitor_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `visitor:${identity.visitorId}`),
+    session_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session:${identity.sessionId}`),
+    occurred_at: new Date().toISOString(),
+  });
+  return true;
 }
 
 function clientKey(request: Request) {
@@ -296,6 +385,76 @@ async function getTenantToken(env: WorkerEnv) {
     throw new ExternalServiceError(error instanceof Error ? error.message : '飞书鉴权失败', 'FEISHU_UNAVAILABLE');
   } finally {
     timeout.clear();
+  }
+}
+
+async function listFeishuRecords(env: WorkerEnv, tableId: string, input: { filter: string; pageToken?: string; pageSize: number }): Promise<BitablePage> {
+  const config = assertFeishuConfigured(env); const token = await getTenantToken(env);
+  const query = new URLSearchParams({ filter: input.filter, page_size: String(input.pageSize) });
+  if (input.pageToken) query.set('page_token', input.pageToken);
+  const timeout = timeoutSignal(20_000);
+  try {
+    const response = await fetch(`${config.baseUrl}/open-apis/bitable/v1/apps/${config.appToken}/tables/${tableId}/records?${query}`, { headers: { Authorization: `Bearer ${token}` }, signal: timeout.signal });
+    const payload = await response.json().catch(() => null) as { code?: number; msg?: string; data?: { items?: Array<{ record_id?: string; id?: string; fields?: Record<string, unknown> }>; has_more?: boolean; page_token?: string } } | null;
+    if (!response.ok || payload?.code) throw new ExternalServiceError(payload?.msg || `飞书查询失败 HTTP ${response.status}`, 'FEISHU_UNAVAILABLE', payload?.code);
+    return {
+      items: (payload?.data?.items || []).flatMap((item): BitableRecord[] => {
+        const recordId = item.record_id || item.id;
+        return recordId ? [{ recordId, fields: item.fields || {} }] : [];
+      }),
+      hasMore: payload?.data?.has_more === true,
+      pageToken: payload?.data?.page_token,
+    };
+  } catch (error) {
+    if (error instanceof ExternalServiceError) throw error;
+    throw new ExternalServiceError(error instanceof Error ? error.message : '飞书查询失败', 'FEISHU_UNAVAILABLE');
+  } finally { timeout.clear(); }
+}
+
+async function createFeishuRecord(env: WorkerEnv, tableId: string, fields: Record<string, unknown>, clientToken: string): Promise<BitableRecord> {
+  const config = assertFeishuConfigured(env); const token = await getTenantToken(env);
+  const run = async () => {
+    const timeout = timeoutSignal(20_000);
+    try {
+      const response = await fetch(`${config.baseUrl}/open-apis/bitable/v1/apps/${config.appToken}/tables/${tableId}/records?client_token=${encodeURIComponent(clientToken)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ fields }), signal: timeout.signal,
+      });
+      const payload = await response.json().catch(() => null) as { code?: number; msg?: string; data?: { record?: { record_id?: string; id?: string; fields?: Record<string, unknown> } } } | null;
+      const record = payload?.data?.record; const recordId = record?.record_id || record?.id;
+      if (!response.ok || payload?.code || !recordId) throw new ExternalServiceError(payload?.msg || `飞书写入失败 HTTP ${response.status}`, 'FEISHU_UNAVAILABLE', payload?.code);
+      return { recordId, fields: record?.fields || fields };
+    } finally { timeout.clear(); }
+  };
+  try { return await run(); }
+  catch (error) {
+    if (error instanceof ExternalServiceError && error.remoteCode === 1254291) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return run();
+    }
+    throw error;
+  }
+}
+
+async function updateFeishuRecord(env: WorkerEnv, tableId: string, recordId: string, fields: Record<string, unknown>) {
+  const config = assertFeishuConfigured(env); const token = await getTenantToken(env);
+  const run = async () => {
+    const timeout = timeoutSignal(20_000);
+    try {
+      const response = await fetch(`${config.baseUrl}/open-apis/bitable/v1/apps/${config.appToken}/tables/${tableId}/records/${encodeURIComponent(recordId)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ fields }), signal: timeout.signal,
+      });
+      const payload = await response.json().catch(() => null) as { code?: number; msg?: string } | null;
+      if (!response.ok || payload?.code) throw new ExternalServiceError(payload?.msg || `飞书更新失败 HTTP ${response.status}`, 'FEISHU_UNAVAILABLE', payload?.code);
+    } finally { timeout.clear(); }
+  };
+  try { await run(); }
+  catch (error) {
+    if (error instanceof ExternalServiceError && error.remoteCode === 1254291) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await run();
+      return;
+    }
+    throw error;
   }
 }
 
@@ -445,6 +604,15 @@ function attachCurrentJobShadow(
   return responseBody;
 }
 
+async function confirmedAppointmentBody(env: WorkerEnv, body: Record<string, unknown>, input: AppointmentInput, recordId: string, idempotent = false) {
+  const receipt = await bookingReceipt(env, body, input.requestId);
+  return {
+    ok: true, requestId: input.requestId, recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted',
+    ...(idempotent ? { idempotent: true } : {}),
+    ...(receipt ? { operationsBookingReceipt: receipt } : {}),
+  };
+}
+
 export async function handleApi(request: Request, env: WorkerEnv) {
   const url = new URL(request.url);
   if (request.method === 'OPTIONS') return json(204, {}, request);
@@ -482,6 +650,37 @@ export async function handleApi(request: Request, env: WorkerEnv) {
     if (!isDevAuthorized(request, env)) return json(401, { error: '需要 /dev 调试口令' }, request);
     const result = await learningDashboard(learningStoreFor(env), env.PROMPT_VERSION || 'v1.9.0');
     return json(result.status, result.body, request);
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/admin/operations/overview') {
+    if (!isOperationsAuthorized(request, env)) return json(401, { error: '需要运营统计访问令牌' }, request);
+    const rangeValue = url.searchParams.get('range');
+    if (rangeValue !== null && !['today', '7d', '30d'].includes(rangeValue)) return json(400, { error: '统计范围仅支持 today、7d 或 30d' }, request);
+    const store = operationsStoreFor(env);
+    if (!store || !env.OPERATIONS_HASH_SECRET) return json(503, { error: '运营统计存储尚未配置', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request);
+    try { return json(200, await store.overview(operationsRange(rangeValue)), request); }
+    catch { return json(500, { error: '运营统计暂时不可用', code: 'OPERATIONS_OVERVIEW_UNAVAILABLE' }, request); }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/operations/checkpoint') {
+    if (env.OPERATIONS_ENABLED !== 'true') return new Response(null, { status: 204 });
+    try {
+      const stored = await recordOperationsCheckpoint(env, await readBody(request));
+      return stored ? new Response(null, { status: 204 }) : json(400, { error: '运营统计事件格式不正确', code: 'OPERATIONS_EVENT_INVALID' }, request);
+    } catch {
+      return json(503, { error: '运营统计暂时不可用', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request);
+    }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/operations/booking-success') {
+    if (env.OPERATIONS_ENABLED !== 'true') return new Response(null, { status: 204 });
+    try {
+      const body = await readBody(request); const requestId = stringValue(body.requestId, 80); const receipt = stringValue(body.receipt, 200);
+      const stored = requestId && receipt ? await recordOperationsBooking(env, body, requestId, receipt) : false;
+      return stored ? new Response(null, { status: 204 }) : json(400, { error: '运营统计事件格式不正确', code: 'OPERATIONS_EVENT_INVALID' }, request);
+    } catch {
+      return json(503, { error: '运营统计暂时不可用', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request);
+    }
   }
 
   if (request.method === 'POST' && url.pathname === '/api/learning/insights/run') {
@@ -766,27 +965,27 @@ export async function handleApi(request: Request, env: WorkerEnv) {
       if (!safetyGate.allowed) return json(409, { error: safetyGate.reply, code: 'SAFETY_GATE_BLOCKED', safety_status: safetyGate.safety_status }, request);
       if (!env.DB) {
         const existing = await findFeishuAppointmentByRequestId(env, input.requestId);
-        if (existing) return json(200, { ok: true, requestId: input.requestId, recordId: existing.recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted', idempotent: true }, request);
+        if (existing) return json(200, await confirmedAppointmentBody(env, body, input, existing.recordId, true), request);
         try {
           const recordId = await createFeishuAppointment(env, input);
-          return json(200, { ok: true, requestId: input.requestId, recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted' }, request);
+          return json(200, await confirmedAppointmentBody(env, body, input, recordId), request);
         } catch (error) {
           // 网络超时后先回查，避免用户重试时再次创建同一预约。
           try {
             const recovered = await findFeishuAppointmentByRequestId(env, input.requestId);
-            if (recovered) return json(200, { ok: true, requestId: input.requestId, recordId: recovered.recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted', idempotent: true }, request);
+            if (recovered) return json(200, await confirmedAppointmentBody(env, body, input, recovered.recordId, true), request);
           } catch { /* 回查失败时返回原始写入错误 */ }
           const message = error instanceof ExternalServiceError ? error.message : '预约写入失败，请稍后重试';
           return json(502, { error: message, code: 'FEISHU_UNAVAILABLE', requestId: input.requestId }, request);
         }
       }
       const claim = await claimAppointment(env.DB, input.requestId);
-      if (!claim.claimed && claim.state?.status === 'submitted' && claim.state.recordId) return json(200, { ok: true, requestId: input.requestId, recordId: claim.state.recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted', idempotent: true }, request);
+      if (!claim.claimed && claim.state?.status === 'submitted' && claim.state.recordId) return json(200, await confirmedAppointmentBody(env, body, input, claim.state.recordId, true), request);
       if (!claim.claimed) return json(409, { error: '这次预约正在提交中，请稍候查看结果', code: 'APPOINTMENT_IN_PROGRESS', requestId: input.requestId }, request);
       try {
         const recordId = await createFeishuAppointment(env, input);
         await saveAppointmentState(env.DB, { requestId: input.requestId, status: 'submitted', recordId, createdAt: claim.state?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() });
-        return json(200, { ok: true, requestId: input.requestId, recordId, bookingCaseId: input.bookingCaseId || input.requestId, status: 'submitted' }, request);
+        return json(200, await confirmedAppointmentBody(env, body, input, recordId), request);
       } catch (error) {
         const message = error instanceof ExternalServiceError ? error.message : '预约写入失败，请稍后重试';
         await saveAppointmentState(env.DB, { requestId: input.requestId, status: 'failed', createdAt: claim.state?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), error: message });

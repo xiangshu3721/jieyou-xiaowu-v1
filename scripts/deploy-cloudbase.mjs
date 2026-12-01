@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const functionDir = path.join(root, 'cloudbase/functions/api');
 
+if (process.env.DEPLOY_ENVIRONMENT === 'production') {
+  throw new Error('生产环境禁止使用 deploy-cloudbase.mjs：先运行 production-operations-config.mjs 合并并回读配置，再用代码专用发布和受控 Pages Workflow。');
+}
+
 function parseEnv(text) {
   const values = {};
   for (const rawLine of text.split(/\r?\n/)) {
@@ -50,6 +54,9 @@ const deploymentEnvironment = value('DEPLOY_ENVIRONMENT');
 if (!['staging', 'production'].includes(deploymentEnvironment)) {
   throw new Error('必须显式设置 DEPLOY_ENVIRONMENT=staging 或 DEPLOY_ENVIRONMENT=production');
 }
+if (deploymentEnvironment === 'production') {
+  throw new Error('生产环境禁止使用 deploy-cloudbase.mjs：先运行 production-operations-config.mjs 合并并回读配置，再用代码专用发布和受控 Pages Workflow。');
+}
 const isStaging = deploymentEnvironment === 'staging';
 const requiredDeployValue = (key) => {
   const result = value(key);
@@ -82,6 +89,8 @@ const requiredKeys = [
   'CLOUDBASE_APIKEY',
 ];
 if (feishuEnabled) requiredKeys.splice(3, 0, 'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'FEISHU_APP_TOKEN', 'FEISHU_TABLE_ID');
+const operationsEnabledValue = value('DEPLOY_ENABLE_OPERATIONS', 'false');
+if (operationsEnabledValue === 'true') requiredKeys.push('OPERATIONS_API_TOKEN', 'OPERATIONS_HASH_SECRET', 'OPERATIONS_FEISHU_TABLE_ID');
 const missing = requiredKeys.filter((key) => !runtimeValue(key));
 if (missing.length) throw new Error(`${deploymentEnvironment} 配置缺少必要变量：${missing.map(sourceKey).join(', ')}`);
 
@@ -92,6 +101,7 @@ const learningEnabledValue = value('DEPLOY_ENABLE_LEARNING', isStaging ? '' : 't
 const growthEnabledValue = value('DEPLOY_ENABLE_GROWTH', isStaging ? '' : 'true');
 envVariables.LEARNING_ENABLED = learningEnabledValue === 'false' ? 'false' : 'true';
 envVariables.GROWTH_ENABLED = growthEnabledValue === 'false' ? 'false' : 'true';
+envVariables.OPERATIONS_ENABLED = operationsEnabledValue === 'true' ? 'true' : 'false';
 if (value('DEPLOY_GROWTH_TABLE_PREFIX')) envVariables.GROWTH_TABLE_PREFIX = value('DEPLOY_GROWTH_TABLE_PREFIX');
 if (value('DEPLOY_APPOINTMENT_INCLUDE_METADATA')) envVariables.APPOINTMENT_INCLUDE_METADATA = value('DEPLOY_APPOINTMENT_INCLUDE_METADATA');
 if (value('DEPLOY_APPOINTMENT_SOURCE_ENVIRONMENT')) envVariables.APPOINTMENT_SOURCE_ENVIRONMENT = value('DEPLOY_APPOINTMENT_SOURCE_ENVIRONMENT');
@@ -136,6 +146,7 @@ console.log(JSON.stringify({
   feishuCredentialsConfigured: Boolean(runtimeValue('FEISHU_APP_ID') && runtimeValue('FEISHU_APP_SECRET') && runtimeValue('FEISHU_APP_TOKEN') && runtimeValue('FEISHU_TABLE_ID')),
   learningEnabled: envVariables.LEARNING_ENABLED === 'true',
   growthEnabled: envVariables.GROWTH_ENABLED === 'true',
+  operationsEnabled: envVariables.OPERATIONS_ENABLED === 'true',
   growthNamespace: value('DEPLOY_GROWTH_NAMESPACE', isStaging ? 'staging' : 'prod'),
   growthTablePrefix: value('DEPLOY_GROWTH_TABLE_PREFIX', '(default)'),
 }, null, 2));

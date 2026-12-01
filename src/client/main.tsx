@@ -4,6 +4,7 @@ import type { BookingCaseSnapshot, ChatResponse, ConversationAnalysis, IssueLife
 import { wantsHumanBooking } from '../shared.js';
 import { addMessage, clearLocalMessages, createFreshIssue, getOrCreateSession, issueFromAnalysis, listMessages, markIssueBookingSubmitted, moveMessageToIssue, readPendingBooking, savePendingBooking, saveSessionLifecycle, saveSessionProfile, saveSessionUnderstanding, shouldStartFreshIssueAfterBooking, type LocalMessage, type LocalSession } from './storage.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, setLearningConsent, sendLearningEvent, sendLearningReview } from './learning.js';
+import { beaconOperationsCheckpoints, checkpointOperationsTurn, flushOperationsCheckpoints, operationsIdentity, sendOperationsBooking, setOperationsCheckpointTopic } from './operations-analytics.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from './growth.js';
 import { GrowthAdminPage, GrowthPage } from './growth-page.js';
 import { readAppRoute } from './router.js';
@@ -48,6 +49,7 @@ export interface AppointmentResponse {
   recordId?: string;
   status?: string;
   bookingCaseId?: string;
+  operationsBookingReceipt?: string;
 }
 
 export function isConfirmedAppointmentResponse(value: unknown): value is AppointmentResponse & { ok: true; status: 'submitted'; recordId: string } {
@@ -553,6 +555,13 @@ function ChatPage() {
     return () => window.removeEventListener('pagehide', finalizeGrowth);
   }, []);
 
+  useEffect(() => {
+    void flushOperationsCheckpoints(apiBaseUrl);
+    const finalizeOperations = () => beaconOperationsCheckpoints(apiBaseUrl);
+    window.addEventListener('pagehide', finalizeOperations);
+    return () => window.removeEventListener('pagehide', finalizeOperations);
+  }, []);
+
   function toggleVoiceInput() {
     if (sending) return;
     if (recording || voiceRequestedRef.current) {
@@ -607,6 +616,8 @@ function ChatPage() {
       if (!mountedRef.current) return;
       const userMessage = await addMessage(activeSession.id, 'user', content, activeSession.currentIssueId);
       if (!mountedRef.current) return;
+      const operationsCheckpoint = checkpointOperationsTurn(userMessage.id);
+      void flushOperationsCheckpoints(apiBaseUrl);
       messagesRef.current = [...messagesRef.current, userMessage];
       learningTrackerRef.current.recordUser(content);
       setMessages(messagesRef.current);
@@ -621,6 +632,8 @@ function ChatPage() {
         booking_case_id: issue.booking_case_id, user_turn_count: issue.user_turn_count,
       }));
       const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current }) });
+      setOperationsCheckpointTopic(operationsCheckpoint.sessionId, result.analysis.primary_topic);
+      void flushOperationsCheckpoints(apiBaseUrl);
       const remainingReplyingTime = 900 - (performance.now() - replyingStartedAt);
       if (remainingReplyingTime > 0 && !await wait(remainingReplyingTime, requestController.signal)) return;
       if (!mountedRef.current) return;
@@ -885,13 +898,17 @@ function BookingPage() {
         location.href = appPath(`/booking/result?requestId=${encodeURIComponent(requestId)}`);
       };
 
+      const operationsAnalytics = operationsIdentity();
       const recovery = await submitAppointmentWithRecovery(
         () => api<AppointmentResponse>('/api/appointments', {
           method: 'POST',
-          body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })) }),
+          body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })), operationsAnalytics }),
         }),
         () => api<AppointmentResponse>(`/api/appointments/${encodeURIComponent(requestId)}/status`),
-        finalizeRemoteSubmission,
+        async (result) => {
+          await finalizeRemoteSubmission(result);
+          if (typeof result.operationsBookingReceipt === 'string') void sendOperationsBooking(apiBaseUrl, operationsAnalytics, requestId, result.operationsBookingReceipt);
+        },
       );
       if (recovery === 'pending') {
         savePendingBooking({ issueId: booking.issueId, requestId, status: 'pending' });
