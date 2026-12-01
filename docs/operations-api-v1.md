@@ -4,7 +4,7 @@
 
 This endpoint is for the ASVA server only. Do not call it from an ASVA browser bundle and do not expose its bearer token. The endpoint intentionally does not grant ASVA browser CORS access.
 
-The production schema change is the reviewed CloudBase migration at `cloudbase/migrations/20261130131000_operations_analytics.sql`; it is not executed by normal application startup.
+运营数据存于现有飞书多维表格中的专用表“解忧小屋运营统计”，与真人预约表隔离。该表必须先由管理员按 [FEISHU.md](FEISHU.md) 建立；正常应用启动不会创建表、变更预约表或启用统计。
 
 ## Request
 
@@ -12,9 +12,7 @@ The production schema change is the reviewed CloudBase migration at `cloudbase/m
 
 Required header: `Authorization: Bearer <JIEYOU_OPERATIONS_API_TOKEN>`.
 
-`range` defaults to `7d`. Calendar boundaries are fixed to `Asia/Shanghai`: `today` is the current local calendar day, while `7d` and `30d` include today plus the preceding 6 or 29 local calendar days. All event timestamps use the server receipt time.
-
-`range` is optional and accepts exactly `today`, `7d`, or `30d`. The endpoint returns `200` only when every field below is present; numeric fields are JSON numbers (never `null`) and `primary_concern_categories` is always an array (possibly empty).
+`range` defaults to `7d`. Calendar boundaries are fixed to `Asia/Shanghai`: `today` is the current local calendar day, while `7d` and `30d` include today plus the preceding 6 or 29 local calendar days. `range` accepts exactly `today`, `7d`, or `30d`.
 
 ## Response
 
@@ -40,36 +38,42 @@ Required header: `Authorization: Bearer <JIEYOU_OPERATIONS_API_TOKEN>`.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schema_version` | literal string | Always `operations.v1`. |
-| `generated_at` | RFC 3339 UTC string | Server time at which the aggregate response was generated. |
+| `generated_at` | RFC 3339 UTC string | Aggregate response generation time. |
 | `timezone` | literal string | Always `Asia/Shanghai`. |
-| `range.key` | string | The accepted range key: `today`, `7d`, or `30d`. |
+| `range.key` | string | Accepted range: `today`, `7d`, or `30d`. |
 | `range.timezone` | literal string | Always `Asia/Shanghai`. |
 | `range.start_at` / `end_at` | RFC 3339 offset string | Half-open calendar window: `start_at <= event < end_at`. |
-| `metrics.active_anonymous_visitors` | integer | Deduplicated hashed visitors with at least one valid user turn in the window. |
-| `metrics.valid_chat_sessions` | integer | Deduplicated sessions with at least one valid user turn. A session is split after 30 minutes without a user interaction. |
-| `metrics.average_effective_turns` | number | Mean deduplicated user turns per valid session. |
-| `metrics.average_effective_interaction_seconds` | number | Mean active seconds per valid session; only consecutive user-turn gaps of 5 minutes or less count. |
-| `metrics.successful_booking_visitors` | integer | Deduplicated visitors whose Feishu booking was saved successfully in the window, including direct bookings. |
-| `metrics.chat_attributed_booking_visitors` | integer | Deduplicated successful-booking visitors that had an earlier valid chat turn in the same window. |
+| `metrics.active_anonymous_visitors` | integer | Deduplicated hashed visitors with a saved valid chat session in the window. |
+| `metrics.valid_chat_sessions` | integer | Deduplicated saved sessions with at least one user message; the browser starts a new session after 30 quiet minutes. |
+| `metrics.average_effective_turns` | number | Mean saved effective user-message total per valid session. |
+| `metrics.average_effective_interaction_seconds` | number | Mean saved active seconds per valid session; a user-message gap over five minutes adds zero. |
+| `metrics.successful_booking_visitors` | integer | Deduplicated visitors with a confirmed Feishu booking saved in the window, including direct bookings. |
+| `metrics.chat_attributed_booking_visitors` | integer | Successful-booking visitors with an earlier saved chat session in the same window. |
 | `metrics.human_booking_conversion_rate` | number | `chat_attributed_booking_visitors / active_anonymous_visitors * 100`, rounded to two decimals. |
-| `profiles.first_use_visitors` / `returning_visitors` | integer | Window chat visitors whose first retained user turn is in / before the window. |
-| `profiles.primary_concern_categories` | array | Session-level final `TopicCode` aggregates. Each item is `{ code: TopicCode, sessions: integer, share: number }`; categories below three sessions are omitted. `TopicCode` is one of `EMOTION`, `CAREER`, `MONEY`, `INTIMACY`, `FAMILY`, `PARENTING`, `SELF_KNOWLEDGE`, `INTERPERSONAL`, `BODY_LIFE`, `OTHER`. `share` is category sessions divided by all valid sessions, on the same 0–100 scale. |
+| `profiles.first_use_visitors` / `returning_visitors` | integer | Window chat visitors whose retained browser-local first-chat time is in / before the window. |
+| `profiles.primary_concern_categories` | array | `{ code: TopicCode, sessions: integer, share: number }`; categories below three sessions are omitted. |
 
-All percentages use `0–100`. A valid session has at least one real user chat message. A turn is one deduplicated effective user message. Effective duration sums only adjacent server-received user-message gaps of at most five minutes; longer gaps add zero seconds. The final server-side `TopicCode` of a session is its category. Categories with fewer than three sessions are omitted.
+All percentages use `0–100`; numbers are never `null`; `primary_concern_categories` is always an array. `TopicCode` is one of `EMOTION`, `CAREER`, `MONEY`, `INTIMACY`, `FAMILY`, `PARENTING`, `SELF_KNOWLEDGE`, `INTERPERSONAL`, `BODY_LIFE`, or `OTHER`. `share` is category sessions divided by all valid sessions on the same 0–100 scale.
 
-`successful_booking_visitors` counts all deduplicated successful Feishu bookings in the range, including a direct booking without chat. `chat_attributed_booking_visitors` additionally requires a prior valid chat turn in that same range. `human_booking_conversion_rate` is the latter divided by active anonymous visitors, avoiding a misleading rate above 100%.
+## Collection and approximation boundary
 
-First/revisit means first seen by the random browser-local visitor ID within the retained telemetry data, not a natural-person identity. Chat turns and booking events retain 180 days; after the retention cutoff, a returning browser can become “first use” again because its old anonymous event is no longer retained. The server stores only salted hashes, timestamps, bounded active seconds, and finite category codes—never message text, name, contact data, IP, or fingerprint. Direct-booking-only visitors appear in booking metrics but not chat-based profiles.
+The H5 generates a random browser-local visitor ID and a separate session ID. It sends no IP address, fingerprint, message body, profile information, name, contact information, appointment content, or server secret. The backend salts and hashes IDs before writing the dedicated Bitable table.
 
-Event timestamps are assigned by the server on receipt. A session that crosses midnight contributes its turns to the corresponding event-time window; no synthetic session carry-over is added. Booking attribution is therefore always evaluated from events inside the same half-open window (`start_at <= event < end_at`).
+The first effective user message starts a session record. The browser sends a cumulative checkpoint after turn 1 and then each additional three turns; `pagehide` attempts a final upload, while failed checkpoints remain in browser storage for retry on the next launch. A checkpoint update is idempotent: the server keeps the largest saved cumulative turn/duration total for its unique session key. A delayed or failed checkpoint is not counted until Feishu has acknowledged it.
 
-## Consistency, errors, and caching
+Consequently, these are operational, approximate aggregates: an abrupt offline close can omit its last one or two turns, and a cross-day session belongs to the window of its last successfully saved interaction. The H5 measures the active gap locally and caps each adjacent user-message gap at five minutes. The API does not claim an unsaved browser event was persisted.
 
-Operations writes are deliberately best-effort and bounded so they cannot delay or change a chat/booking result. A transient statistics-store outage can therefore omit an event; this endpoint is an operational aggregate, not a financial or user-facing source of truth. Replayed chat events and booking submissions use unique server-side hashes and do not increase the aggregate twice.
+`successful_booking_visitors` includes every successful booking in the window. A booking is written to the statistics table only after the original Feishu appointment write has returned success; a server-issued receipt prevents an arbitrary browser request from inventing a booking event. A direct booking has no preceding chat and therefore does not increase `chat_attributed_booking_visitors` or the conversion numerator.
 
-- `400`: invalid range.
-- `401`: absent or invalid operations token.
+The aggregation reads only two filtered, paginated record sets in the requested window: chat records by `最后互动时间`, and booking records by `预约成功时间`. It does not run an unfiltered whole-table scan. Retention is 180 days by operational policy; no Cron is enabled. An administrator must execute and verify the documented manual cleanup before records exceed that window.
+
+## Security, errors, and caching
+
+`OPERATIONS_ENABLED` defaults to `false`. The endpoint requires the separate `OPERATIONS_API_TOKEN`; it never accepts `DEV_TOKEN` as an alternative. The token and `OPERATIONS_HASH_SECRET` are server-only values. The response contains aggregates only, never hashed IDs, record IDs, or raw Bitable fields.
+
+- `400`: invalid range or malformed browser telemetry.
+- `401`: missing or invalid operations bearer token.
 - `503`: operations storage is disabled or unavailable.
-- `500`: internal aggregate failure; response contains no storage detail.
+- `500`: aggregate query failed; response contains no storage detail.
 
-Responses use `Cache-Control: no-store`. ASVA should cache successful aggregates in its own server for at most 60 seconds. Operations writes are best-effort and never change chat or booking results.
+Responses use `Cache-Control: no-store`. ASVA may cache a successful aggregate server-side for at most 60 seconds. Statistics writes are asynchronous from chat and booking; their failure never changes a chat reply or an appointment outcome.

@@ -15,12 +15,16 @@ export interface OperationsRange {
   end_at: string;
 }
 
-export interface OperationsChatTurn {
-  event_id: string;
+/** One Bitable record per anonymous browser session; it never contains message text. */
+export interface OperationsChatSession {
+  record_key: string;
   visitor_hash: string;
   session_hash: string;
-  occurred_at: string;
-  active_seconds: number;
+  visitor_first_chat_at: string;
+  first_chat_at: string;
+  last_interaction_at: string;
+  effective_turns: number;
+  effective_seconds: number;
   primary_topic: TopicCode | null;
 }
 
@@ -53,10 +57,9 @@ export interface OperationsOverview {
 }
 
 export interface OperationsStore {
-  recordChatTurn(input: Omit<OperationsChatTurn, 'active_seconds'>): Promise<void>;
+  recordChatSession(input: OperationsChatSession): Promise<void>;
   recordBookingSuccess(input: OperationsBookingSuccess): Promise<void>;
   overview(range: OperationsRange): Promise<OperationsOverview>;
-  pruneExpired(cutoff: string): Promise<number>;
 }
 
 const topicCodes = new Set<TopicCode>([
@@ -100,6 +103,14 @@ export function validTopic(value: unknown): value is TopicCode {
   return typeof value === 'string' && topicCodes.has(value as TopicCode);
 }
 
+export function validAnalyticsTimestamp(value: unknown) {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+export function validAnalyticsTotal(value: unknown, maximum: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maximum;
+}
+
 export async function protectedAnalyticsHash(secret: string, value: string) {
   const bytes = new TextEncoder().encode(`${secret}:${value}`);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -113,56 +124,52 @@ export function retentionCutoff(now = new Date()) {
 /** Pure reference implementation used by tests and local simulations. */
 export function summarizeOperations(input: {
   range: OperationsRange;
-  turns: OperationsChatTurn[];
+  sessions: OperationsChatSession[];
   bookings: OperationsBookingSuccess[];
   now?: Date;
 }): OperationsOverview {
   const start = Date.parse(input.range.start_at);
   const end = Date.parse(input.range.end_at);
   const inRange = (value: string) => Date.parse(value) >= start && Date.parse(value) < end;
-  // The database enforces the same uniqueness. Keeping the reference path
-  // idempotent prevents an offline retry fixture from inflating a metric.
-  const eventIds = new Set<string>();
-  const allTurns = input.turns.filter((turn) => {
-    if (eventIds.has(turn.event_id)) return false;
-    eventIds.add(turn.event_id);
+  const sessionsByKey = new Map<string, OperationsChatSession>();
+  for (const session of input.sessions) {
+    const previous = sessionsByKey.get(session.record_key);
+    if (!previous || session.effective_turns > previous.effective_turns || (session.effective_turns === previous.effective_turns && session.last_interaction_at > previous.last_interaction_at)) sessionsByKey.set(session.record_key, session);
+  }
+  const sessions = [...sessionsByKey.values()].filter((session) => inRange(session.last_interaction_at));
+  const bookingKeys = new Set<string>();
+  const bookings = input.bookings.filter((booking) => {
+    if (bookingKeys.has(booking.booking_hash) || !inRange(booking.occurred_at)) return false;
+    bookingKeys.add(booking.booking_hash);
     return true;
   });
-  const turns = allTurns.filter((turn) => inRange(turn.occurred_at));
-  const bookings = input.bookings.filter((booking) => inRange(booking.occurred_at));
-  const visitors = new Set(turns.map((turn) => turn.visitor_hash));
-  const sessions = new Map<string, OperationsChatTurn[]>();
-  for (const turn of turns) sessions.set(turn.session_hash, [...(sessions.get(turn.session_hash) || []), turn]);
-  const orderedSessions = [...sessions.values()].map((items) => items.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)));
-  const firstSeen = new Map<string, string>();
-  for (const turn of allTurns) {
-    const previous = firstSeen.get(turn.visitor_hash);
-    if (!previous || turn.occurred_at < previous) firstSeen.set(turn.visitor_hash, turn.occurred_at);
-  }
+  const visitors = new Set(sessions.map((session) => session.visitor_hash));
   const uniqueBookingVisitors = new Set(bookings.map((booking) => booking.visitor_hash));
-  const attributed = new Set(bookings.filter((booking) => allTurns.some((turn) => turn.visitor_hash === booking.visitor_hash && inRange(turn.occurred_at) && turn.occurred_at < booking.occurred_at)).map((booking) => booking.visitor_hash));
+  const attributed = new Set(bookings.filter((booking) => sessions.some((session) => session.visitor_hash === booking.visitor_hash && session.first_chat_at < booking.occurred_at)).map((booking) => booking.visitor_hash));
   const categories = new Map<TopicCode, number>();
-  for (const session of orderedSessions) {
-    const topic = [...session].reverse().find((turn) => turn.primary_topic)?.primary_topic;
-    if (topic) categories.set(topic, (categories.get(topic) || 0) + 1);
-  }
-  const validSessions = orderedSessions.length;
+  for (const session of sessions) if (session.primary_topic) categories.set(session.primary_topic, (categories.get(session.primary_topic) || 0) + 1);
   const average = (values: number[]) => values.length ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2)) : 0;
   return {
     schema_version: 'operations.v1', generated_at: (input.now || new Date()).toISOString(), timezone: OPERATIONS_TIMEZONE, range: input.range,
     metrics: {
       active_anonymous_visitors: visitors.size,
-      valid_chat_sessions: validSessions,
-      average_effective_turns: average(orderedSessions.map((session) => session.length)),
-      average_effective_interaction_seconds: average(orderedSessions.map((session) => session.reduce((sum, turn) => sum + turn.active_seconds, 0))),
+      valid_chat_sessions: sessions.length,
+      average_effective_turns: average(sessions.map((session) => session.effective_turns)),
+      average_effective_interaction_seconds: average(sessions.map((session) => session.effective_seconds)),
       successful_booking_visitors: uniqueBookingVisitors.size,
       chat_attributed_booking_visitors: attributed.size,
       human_booking_conversion_rate: visitors.size ? Number((attributed.size / visitors.size * 100).toFixed(2)) : 0,
     },
     profiles: {
-      first_use_visitors: [...visitors].filter((visitor) => (firstSeen.get(visitor) || '') >= input.range.start_at).length,
-      returning_visitors: [...visitors].filter((visitor) => (firstSeen.get(visitor) || '') < input.range.start_at).length,
-      primary_concern_categories: [...categories.entries()].filter(([, count]) => count >= CATEGORY_PRIVACY_MINIMUM).map(([code, count]) => ({ code, sessions: count, share: validSessions ? Number((count / validSessions * 100).toFixed(2)) : 0 })).sort((a, b) => b.sessions - a.sessions),
+      first_use_visitors: [...visitors].filter((visitor) => {
+        const session = sessions.find((item) => item.visitor_hash === visitor);
+        return session ? Date.parse(session.visitor_first_chat_at) >= start : false;
+      }).length,
+      returning_visitors: [...visitors].filter((visitor) => {
+        const session = sessions.find((item) => item.visitor_hash === visitor);
+        return session ? Date.parse(session.visitor_first_chat_at) < start : false;
+      }).length,
+      primary_concern_categories: [...categories.entries()].filter(([, count]) => count >= CATEGORY_PRIVACY_MINIMUM).map(([code, count]) => ({ code, sessions: count, share: sessions.length ? Number((count / sessions.length * 100).toFixed(2)) : 0 })).sort((a, b) => b.sessions - a.sessions),
     },
   };
 }

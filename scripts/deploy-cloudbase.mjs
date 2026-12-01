@@ -83,7 +83,7 @@ const requiredKeys = [
 ];
 if (feishuEnabled) requiredKeys.splice(3, 0, 'FEISHU_APP_ID', 'FEISHU_APP_SECRET', 'FEISHU_APP_TOKEN', 'FEISHU_TABLE_ID');
 const operationsEnabledValue = value('DEPLOY_ENABLE_OPERATIONS', 'false');
-if (operationsEnabledValue === 'true') requiredKeys.push('OPERATIONS_API_TOKEN', 'OPERATIONS_HASH_SECRET');
+if (operationsEnabledValue === 'true') requiredKeys.push('OPERATIONS_API_TOKEN', 'OPERATIONS_HASH_SECRET', 'OPERATIONS_FEISHU_TABLE_ID');
 const missing = requiredKeys.filter((key) => !runtimeValue(key));
 if (missing.length) throw new Error(`${deploymentEnvironment} 配置缺少必要变量：${missing.map(sourceKey).join(', ')}`);
 
