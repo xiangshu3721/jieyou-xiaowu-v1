@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const functionDir = path.join(root, 'cloudbase/functions/api');
 
+if (process.env.DEPLOY_ENVIRONMENT === 'production') {
+  throw new Error('生产环境禁止使用 deploy-cloudbase.mjs：先运行 production-operations-config.mjs 合并并回读配置，再用代码专用发布和受控 Pages Workflow。');
+}
+
 function parseEnv(text) {
   const values = {};
   for (const rawLine of text.split(/\r?\n/)) {
@@ -49,6 +53,9 @@ function value(key, fallback = '') {
 const deploymentEnvironment = value('DEPLOY_ENVIRONMENT');
 if (!['staging', 'production'].includes(deploymentEnvironment)) {
   throw new Error('必须显式设置 DEPLOY_ENVIRONMENT=staging 或 DEPLOY_ENVIRONMENT=production');
+}
+if (deploymentEnvironment === 'production') {
+  throw new Error('生产环境禁止使用 deploy-cloudbase.mjs：先运行 production-operations-config.mjs 合并并回读配置，再用代码专用发布和受控 Pages Workflow。');
 }
 const isStaging = deploymentEnvironment === 'staging';
 const requiredDeployValue = (key) => {
