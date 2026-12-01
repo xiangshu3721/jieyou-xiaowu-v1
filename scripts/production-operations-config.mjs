@@ -117,8 +117,9 @@ function makeAdditions(apply) {
 }
 
 export function productionConfigUpdateArgs() {
-  // Explicitly preserve all existing variables and bypass CloudBase's interactive prompts.
-  return ['config', 'update', 'fn', productionFunctionName, '--env-id', productionEnvironmentId, '--env-mode', 'merge', '--yes', '--json'];
+  // The installed CLI has no --env-mode option. The payload is the freshly pulled
+  // full config plus four additions, so --yes is safe even if this update is full-replace.
+  return ['config', 'update', 'fn', productionFunctionName, '--env-id', productionEnvironmentId, '--yes', '--json'];
 }
 
 async function readConfig(tcb, cwd, output) {

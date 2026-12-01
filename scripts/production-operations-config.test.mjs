@@ -27,7 +27,7 @@ describe('production operations configuration merge', () => {
     assert.deepEqual(productionConfigUpdateArgs(), [
       'config', 'update', 'fn', 'jieyou-http-api',
       '--env-id', 'root-journey-prod-d4d7pzd0a8f805',
-      '--env-mode', 'merge', '--yes', '--json',
+      '--yes', '--json',
     ]);
   });
 
