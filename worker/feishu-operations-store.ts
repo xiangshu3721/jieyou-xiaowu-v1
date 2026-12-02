@@ -39,7 +39,10 @@ function isoMilliseconds(value: string) { return Date.parse(value); }
 function isoFromMilliseconds(value: unknown) { const milliseconds = number(value); return milliseconds > 0 ? new Date(milliseconds).toISOString() : ''; }
 function quoted(value: string) { return value.replaceAll('\\', '\\\\').replaceAll('"', '\\"'); }
 function equals(field: string, value: string) { return `CurrentValue.[${field}]="${quoted(value)}"`; }
-function between(field: string, start: number, end: number) { return `AND(CurrentValue.[${field}]>=${start},CurrentValue.[${field}]<${end})`; }
+function dateLiteral(iso: string) { return iso.slice(0, 10); }
+function between(field: string, start: string, end: string) {
+  return `AND(CurrentValue.[${field}]>=TODATE("${dateLiteral(start)}"),CurrentValue.[${field}]<TODATE("${dateLiteral(end)}"))`;
+}
 function all(...parts: string[]) { return parts.length === 1 ? parts[0] : `AND(${parts.join(',')})`; }
 
 /** Derives a stable UUIDv4 from a non-secret salted hash for Feishu create idempotency. */
@@ -176,9 +179,8 @@ export class FeishuOperationsStore implements OperationsStore {
   }
 
   async overview(range: OperationsRange): Promise<OperationsOverview> {
-    const start = Date.parse(range.start_at); const end = Date.parse(range.end_at);
-    const sessions = (await this.listAll(all(equals(operationsFields.type, 'CHAT_SESSION'), between(operationsFields.lastInteractionAt, start, end)))).map(sessionFromRecord).filter((item): item is OperationsChatSession => Boolean(item));
-    const bookings = (await this.listAll(all(equals(operationsFields.type, 'BOOKING_SUCCESS'), between(operationsFields.bookingSuccessAt, start, end)))).map(bookingFromRecord).filter((item): item is OperationsBookingSuccess => Boolean(item));
+    const sessions = (await this.listAll(all(equals(operationsFields.type, 'CHAT_SESSION'), between(operationsFields.lastInteractionAt, range.start_at, range.end_at)))).map(sessionFromRecord).filter((item): item is OperationsChatSession => Boolean(item));
+    const bookings = (await this.listAll(all(equals(operationsFields.type, 'BOOKING_SUCCESS'), between(operationsFields.bookingSuccessAt, range.start_at, range.end_at)))).map(bookingFromRecord).filter((item): item is OperationsBookingSuccess => Boolean(item));
     return summarizeOperations({ range, sessions, bookings });
   }
 }
