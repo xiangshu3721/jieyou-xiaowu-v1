@@ -1,6 +1,6 @@
 # A03 / MM-06「抱持聆听」产品规则卡 v0.1
 
-> 阶段：D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 阶段：D7 / PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第6～7页「六、抱持聆听」。
 > 参照：SRC-STATE-01《导师状态：空静爱(1).pdf》第2页；SRC-PRINCIPLE-01《导师十原则.pdf》第1～3页。
 > 以下触发、决策、字段与禁区均为**解忧小屋 H5 新增的产品适配**，不代表原典原文或现有 API。

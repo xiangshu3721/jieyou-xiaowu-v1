@@ -1,9 +1,9 @@
 # D7 / MM-06～MM-09「深层陪伴」整合与冲突合同 v0.1
 
-> 状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 状态：PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 仅产品设计规则，不是已实现的对话引擎、系统提示词或单独 Agent。
 > 依据：SRC-MIRROR-01《镜像技术(1).pdf》第 6–9 页；SRC-STATE-01《导师状态：空静爱(1).pdf》第 2 页；SRC-PRINCIPLE-01《导师十原则.pdf》第 1–3 页。
-> 产品负责人已批准 D6 / MM-03「量化」设计；D7 仅在相同 Draft PR #87 中继续归档文档。
+> 产品负责人已批准 D6 / MM-03「量化」与 D7 / MM-06～09 四方法设计；PR #87 仍为 Draft，不代表代码通过或上线。
 
 ## 1. 四种方法不构成固定四步
 
@@ -77,6 +77,6 @@
 
 - 完整用例：四个方法各 12 条规则、18 个虚构独立场景、5 组虚构多轮轨迹；另有上述 10 项整合冲突检查。
 - 质量目标：具体、少套话、有依据、尊重用户、不装作真人、不推销；允许按需不使用任何一项。
-- 当前状态：设计文档已形成；PRODUCT_REVIEW_PENDING。真实 Handler、模型多轮、至少两位导师盲评、Staging、Production 均 NOT_TESTED。
+- 当前状态：PRODUCT_APPROVED（仅设计）。真实 Handler、模型多轮、至少两位导师盲评、Staging、Production 均 NOT_TESTED。
 - 原典「听未说出口的东西」「语气/眼神」「赞美潜能」等线下表达，不自动等同于匿名文字 AI 拥有读心、视觉观察、身体情绪共鸣或确定预测能力。
 - 若进入 D8 落地，**优先复用现有 JTBD / DialogueAct / 自然表达 / 输出校验接口**，先做只读盘点与最小接入设计，不为了本轮新增 Agent。

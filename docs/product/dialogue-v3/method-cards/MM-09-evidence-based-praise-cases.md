@@ -1,6 +1,6 @@
 # A03 / MM-09「赞美」设计级验收案例 v0.1
 
-> D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> D7 / PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 全部为虚构案例，未进行模型或导师验证，不含真实咨询记录。
 > 主规则卡：[赞美](MM-09-evidence-based-praise.md)。
 

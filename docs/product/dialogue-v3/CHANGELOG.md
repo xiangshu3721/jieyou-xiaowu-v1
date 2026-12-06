@@ -1,5 +1,16 @@
 # 解忧小屋 V3 设计成果归档与进度日志
 
+## 2026-12-06｜D7 已批准；D8 系统整合设计与代码只读审计归档
+
+- 产品负责人批准 D7 四方法（抱持聆听、同理、共情、赞美）及整合合同：PRODUCT_APPROVED，仅设计，不等于代码或真实体验通过。
+- 从当前 PR #87 分支只读核对 `server/rules.ts`、`server/issue.ts`、`server/current-job.ts`、`server/model-guidance.ts`、`server/structured.ts`、`worker/handler.ts`、`server/http.ts`、`src/shared.ts` 与 `ai/*.md`。已有安全、Issue、意图、主策略、DeepSeek 调用、回复校验与回退；JTBD 五类尚为影子分类。
+- 新增 [D8 代码只读审计](D8-runtime-audit.md)、[D8 统一决策与输出合同](D8-conversation-orchestrator.md)、[D8 36 独立场景+8 组多轮测试设计](D8-conversation-system-cases.md)、[D8 最小迁移与验收计划](D8-minimal-migration-plan.md)。
+- 关键方向：沿用一个决策源，每轮仅一个主要回应动作，方法按需使用；不新建 Agent、不增加每轮独立模型调用或数据库；不允许改变现有安全、预约及 Issue 边界。
+- 记录当前输出校验的部分语义局限及 Worker 与本地 HTTP 入口差异，作为后续实现测试项；不是已修复的线上缺陷。
+- D8 状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING；Handler、真实模型、导师盲评、Staging、Production 均 NOT_TESTED。
+- 本轮仅 Markdown 文档；未修改运行代码、Prompt、H5、DeepSeek、CloudBase、Pages、飞书、ASVA、运营统计或生产环境。
+
+
 ## 2026-12-06｜D6「量化」正式批准；D7 四种深层陪伴能力首轮设计归档
 
 - 产品负责人明确批准 D6 / MM-03「量化」整体设计，保留单维 Q05 与多因素 MM-03 的分工；所有规则/Handler、真实模型、导师盲评仍未测试。

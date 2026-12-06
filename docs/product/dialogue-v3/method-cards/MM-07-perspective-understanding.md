@@ -1,6 +1,6 @@
 # A03 / MM-07「同理」产品规则卡 v0.1
 
-> 阶段：D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 阶段：D7 / PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第7页「七、同理」。
 > 原典写法为“同理（Sympathy / 同理心的认知层面）”，侧重**从对方角度的认知理解、换位思考和边界清晰**。产品设计沿用原典术语，不悄悄把其外语词作学理上的重新定义。
 > 本卡只规定文字 H5 的产品适配，不是现有 API 或实时模型规则。

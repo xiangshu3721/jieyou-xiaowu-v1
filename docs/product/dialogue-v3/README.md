@@ -4,6 +4,15 @@
 > 创建：2026-11-27。2026-12-05 从历史 Draft PR #78 恢复设计档案；新恢复分支以 GitHub main `76a95eaf4464318f64b89fef96796eb40e5a989f` 为基线。
 > 历史 PR #78 的 head 已与当前 main 分叉（ahead 10 / behind 20），保留其历史记录，不直接合并或作为新的开发基线。生产实际运行版本仍需单独复验。
 
+## 2026-12-06｜D7 设计已通过；D8「对话系统整合」待审
+
+- D7 / MM-06～09 四方法及整合合同获产品负责人批准（仅设计）；48 条规则、72 个虚构场景、20 组多轮、10 项跨方法检查全部保留；真实运行仍 NOT_TESTED。
+- [D8｜运行代码只读审计](D8-runtime-audit.md)：现有安全、Issue、用户意图、对话策略与回退代码已存在；JTBD 五类依然是影子模式。
+- [D8｜统一决策与方法选择合同](D8-conversation-orchestrator.md)：一个服务端决策源、一轮一个主要回应动作、按需使用方法、一次普通模型生成。
+- [D8｜36 个场景与 8 组多轮](D8-conversation-system-cases.md)：全为虚构测试设计，尚未真实运行。
+- [D8｜最小迁移与验收计划](D8-minimal-migration-plan.md)：不新增 Agent、模型调用、飞书表、数据库或长期个人画像；实现、真实模型、盲评、Staging 和 Production 均另需授权。
+- **D8 当前状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING**。本轮只修改设计 Markdown，不触及线上 H5、Prompt、CloudBase、飞书或 ASVA。
+
 ## 2026-12-06｜D6「量化」批准，D7「抱持聆听／同理／共情／赞美」设计包
 
 - D6 / MM-03「量化」产品负责人已批准设计（仅设计）。18 个虚构场景与 5 组多轮规则/体验尚未执行。
@@ -93,7 +102,7 @@
 - [method-cards/MM-03-quantify.md](method-cards/MM-03-quantify.md)：D6 / MM-03「量化」规则卡，PRODUCT_APPROVED（仅设计）。
 - [method-cards/MM-03-quantify-cases.md](method-cards/MM-03-quantify-cases.md)：18 个虚构场景和 5 组多轮轨迹，NOT_TESTED。
 
-D4–D6 已形成设计档案，且 D6「量化」获得产品审核通过；当前是 D7 / MM-06～09「抱持聆听、同理、共情、赞美」设计审阅。其后为 D8「系统整合」与 D9「评测闭环」。不改原典编号，不意味着 V3.1 已开发或生产发布。
+D4–D7 的方法设计档案已形成，D7 已获产品审核批准；当前是 D8「系统整合」设计审阅，之后为 D9「最小实现、真实模型及导师评测闭环」。不改原典编号，不意味着 V3.1 运行代码已经开发或生产发布。
 
 ## 当前阶段交付物（A02 / A03）
 

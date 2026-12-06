@@ -1,6 +1,6 @@
 # A03 / MM-08「共情」产品规则卡 v0.1
 
-> 阶段：D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 阶段：D7 / PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第8页「八、共情（Empathy / 情感共鸣）」。
 > 跨源约束：SRC-STATE-01《导师状态：空静爱(1).pdf》第2页的关注、陪伴、接纳；SRC-PRINCIPLE-01《导师十原则.pdf》第2页的不投射、不情绪对立。
 > 本卡只定义文字 H5 中可观察、可验证的**共情表达行为**；不是 AI 拥有人类主观感受的声明。

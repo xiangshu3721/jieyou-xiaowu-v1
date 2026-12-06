@@ -1,6 +1,6 @@
 # A03 / MM-07「同理」设计级验收案例 v0.1
 
-> D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> D7 / PRODUCT_APPROVED（2026-12-06，仅设计） / ALL_EXECUTION_NOT_TESTED。
 > 以下全部为虚构对话，不使用真实聊天正文；不等于模型或导师已通过。
 > 主规则卡：[MM-07 规则卡](MM-07-perspective-understanding.md)。
 

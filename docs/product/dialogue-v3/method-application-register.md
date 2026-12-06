@@ -45,6 +45,14 @@
 | CONFLICT-05 | 用户希望开放式提问为核心 | 同时反对每轮机械“共情+提问” | 不能把开放式问题设成每轮无条件强制 |
 | CONFLICT-06 | 镜像原典可能涉及深入根源探索 | V1.9 AI 默认限 D0–D2，D3 不自动执行 | 不借高深问题进行未经授权的深度治疗 |
 
+## 3.1 D8 系统整合合同（设计，未实施）
+
+- [代码只读审计](D8-runtime-audit.md) / [统一决策合同](D8-conversation-orchestrator.md) / [跨方法多轮验收](D8-conversation-system-cases.md) / [最小迁移计划](D8-minimal-migration-plan.md)。
+- D8 **不是新的 MM-10 方法**：由服务端单一决策基线选择本轮主要动作，再按需取 MM-02～09 的方法辅助表达。
+- 当前 `primary_response_strategy`、`response_goal` 与 `no_more_questions` 已存在；JTBD `current_job` 当前处于影子模式，不能越过安全、Issue、真人/专业路由改写用户回应。
+- 一轮一个主要目标；不固定依次执行倾听、同理、共情、赞美；输出需经过硬性边界、事实、自然度与回退校验。
+- 新概念字段只供设计/评测，不擅自加新 Agent、每轮模型调用、飞书统计或敏感聊天持久化；后续工程与生产需分别授权。
+
 ## 4. 方法选择的合同（设计）
 
 输入：当前 Issue 的用户确认事实、最新用户意愿、JTBD 任务与已确认进展、本轮 DialogueAct、安全/专业边界、已问问题的去重记录。
