@@ -884,19 +884,22 @@ export function selectDialogueStrategy(input: {
   if (input.intent === 'WANTS_COMFORT') return 'EMPATHIZE';
   // JTBD-02B P1-C/D3：结束意愿优先于普通测评/探索/追问
   if (input.intent === 'WANTS_END') return 'MIRROR';
-  if (input.assessment.needed) return 'ASSESSMENT';
-  // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
-  if (input.intent === 'WANTS_ACTION') return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
-  if (input.supportFeedback) return 'CLARIFY_GOAL';
-  // JTBD-02B D5b/D7b：纠正理解后先镜像确认，不追问事实
+  // D9-P0：先响应本轮的事实纠正或试探性专业帮助问询，再考虑测评。
+  // 否则仅因既有关系/情绪线索命中 assessment.needed，可能跳过纠错，
+  // 直接把用户再次送进测评建议，造成“你根本没听懂我”的体验。
+  // 安全、真人交接、明确倾诉/结束边界仍由上方分支保持优先级。
   const latestText = input.latestText ?? '';
   if (latestText && correctionPatterns.some((pattern) => pattern.test(latestText))) {
     return 'MIRROR';
   }
-  // JTBD-02B D6：讨论专业支持时（犹豫中的询问）先镜像说明边界，不追问事实
+  // 用户仅在询问是否需要专业帮助时不把问询当成同意测评/预约。
   if (latestText && professionalPatterns.some((pattern) => pattern.test(latestText)) && isUndecidedHumanHelpQuestion(latestText)) {
     return 'MIRROR';
   }
+  if (input.assessment.needed) return 'ASSESSMENT';
+  // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
+  if (input.intent === 'WANTS_ACTION') return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
+  if (input.supportFeedback) return 'CLARIFY_GOAL';
   if (input.intent === 'WANTS_CLARITY' && input.nextQuestion && input.questionValue >= 0.6) return 'CLARIFY_FACT';
   // JTBD-02B P1-A/D4：倾听为主时不被追问策略覆盖；明确想探索时保留有价值提问
   if (input.responseGoal === 'LISTEN') return input.problemMap.scene_summary || input.problemMap.user_goal ? 'MIRROR' : 'LISTEN';
