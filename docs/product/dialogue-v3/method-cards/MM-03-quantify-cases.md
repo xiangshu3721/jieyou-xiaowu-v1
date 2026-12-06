@@ -1,7 +1,7 @@
 # A03｜MM-03「量化：数据化」设计级验收案例 v0.1
 
 > 全部为虚构场景；不是实际聊天记录或已运行的模型测试。
-> 状态：D6 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 状态：D6 / PRODUCT_APPROVED（2026-12-06，设计批准） / ALL_EXECUTION_NOT_TESTED。
 > 主规则见 [MM-03-quantify.md](MM-03-quantify.md)。
 
 ## 1. 18 个独立场景

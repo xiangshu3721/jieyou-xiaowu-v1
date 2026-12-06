@@ -4,6 +4,20 @@
 > 创建：2026-11-27。2026-12-05 从历史 Draft PR #78 恢复设计档案；新恢复分支以 GitHub main `76a95eaf4464318f64b89fef96796eb40e5a989f` 为基线。
 > 历史 PR #78 的 head 已与当前 main 分叉（ahead 10 / behind 20），保留其历史记录，不直接合并或作为新的开发基线。生产实际运行版本仍需单独复验。
 
+## 2026-12-06｜D6「量化」批准，D7「抱持聆听／同理／共情／赞美」设计包
+
+- D6 / MM-03「量化」产品负责人已批准设计（仅设计）。18 个虚构场景与 5 组多轮规则/体验尚未执行。
+- 重新读取 SRC-MIRROR-01《镜像技术(1).pdf》第 6～9 页，分别核对 MM-06 抱持聆听、MM-07 同理、MM-08 共情、MM-09 赞美；同时对照空静爱、导师十原则原始材料。
+- D7 首轮设计包含 4 张规则卡（各 12 条规则）、4 套案例（各 18 个虚构场景 + 5 组多轮轨迹）、1 份整合冲突合同（10 个跨方法场景）。
+- **原典与产品适配分别记录**：文字 H5 不声称看到表情或读心；不假装 AI 有身体共情；赞美需有证据且不保证未来成功；默认专业共情、不做成交共情式自我暴露。
+- 当前状态：D7 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING；只变更 Markdown，待产品审阅，不修改生产或新增模型/表格。
+
+- [D7｜四方法整合与冲突合同](D7-integration-and-boundaries.md)：四种方法不按固定顺序执行；优先尊重用户意愿，不新增 Agent、飞书表或模型调用。
+- [MM-06「抱持聆听」规则卡](method-cards/MM-06-holding-listening.md) / [案例](method-cards/MM-06-holding-listening-cases.md)：12 条规则、18 个虚构场景、5 组多轮。
+- [MM-07「同理」规则卡](method-cards/MM-07-perspective-understanding.md) / [案例](method-cards/MM-07-perspective-understanding-cases.md)：12 条规则、18 个虚构场景、5 组多轮。
+- [MM-08「共情」规则卡](method-cards/MM-08-empathic-responding.md) / [案例](method-cards/MM-08-empathic-responding-cases.md)：12 条规则、18 个虚构场景、5 组多轮。
+- [MM-09「赞美」规则卡](method-cards/MM-09-evidence-based-praise.md) / [案例](method-cards/MM-09-evidence-based-praise-cases.md)：12 条规则、18 个虚构场景、5 组多轮。
+
 ## 2026-12-06｜D5 产品批准与 D6「量化」设计启动
 
 - D5 / MM-04「厘清」产品负责人已批准设计（仅设计）。保留原规则卡及 18 个虚构场景、5 组多轮轨迹；所有执行层仍未测。
@@ -76,10 +90,10 @@
 - [method-cards/MM-05-Q08-gentle-probing-cases.md](method-cards/MM-05-Q08-gentle-probing-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
 - [method-cards/MM-04-clarify.md](method-cards/MM-04-clarify.md)：D5 / MM-04「厘清」规则卡，PRODUCT_APPROVED（设计）。
 - [method-cards/MM-04-clarify-cases.md](method-cards/MM-04-clarify-cases.md)：18 个虚构场景与 5 组多轮轨迹，NOT_TESTED。
-- [method-cards/MM-03-quantify.md](method-cards/MM-03-quantify.md)：D6 / MM-03「量化」规则卡，DESIGN_DRAFT / PRODUCT_REVIEW_PENDING。
+- [method-cards/MM-03-quantify.md](method-cards/MM-03-quantify.md)：D6 / MM-03「量化」规则卡，PRODUCT_APPROVED（仅设计）。
 - [method-cards/MM-03-quantify-cases.md](method-cards/MM-03-quantify-cases.md)：18 个虚构场景和 5 组多轮轨迹，NOT_TESTED。
 
-D4 / MM-05 的 Q01–Q08 设计包已形成，D5 / MM-04「厘清」设计已获批准；当前进入 D6 / MM-03「量化」设计审阅。之后为 D7–D9。不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
+D4–D6 已形成设计档案，且 D6「量化」获得产品审核通过；当前是 D7 / MM-06～09「抱持聆听、同理、共情、赞美」设计审阅。其后为 D8「系统整合」与 D9「评测闭环」。不改原典编号，不意味着 V3.1 已开发或生产发布。
 
 ## 当前阶段交付物（A02 / A03）
 

@@ -14,10 +14,10 @@ JTBD 判断“用户现在要什么进展”；导师动作判断“本轮应该
 | MM-03 | 量化 | SRC-MIRROR-01 p4 | 用户希望梳理同一 Issue 的多个真实因素/方向，或自愿比较主观重要程度 | 可先梳理、只口头比较或自愿评分；不编造选项、不强制占比；详见 [MM-03 规则卡](method-cards/MM-03-quantify.md) 与[设计案例](method-cards/MM-03-quantify-cases.md) |
 | MM-04 | 厘清 | SRC-MIRROR-01 p5 | 关键语义/指代/场景不清、A→B 关系待确认、表面矛盾或理解校验 | 只澄清一个重要歧义；不把假设当事实，不擅自判定跑题或切换 Issue。详见 [MM-04 规则卡](method-cards/MM-04-clarify.md) / [设计案例](method-cards/MM-04-clarify-cases.md) |
 | MM-05 | 开放式提问 | SRC-MIRROR-01 p5–6 | 普通探索、用户邀请提问、理解重要缺口；详见 [总控规则](method-cards/MM-05-open-question-core.md) | 避免预设心理动机、连续盘问、重复已回答内容；[测试矩阵](method-cards/MM-05-open-question-cases.md) |
-| MM-06 | 抱持聆听 | SRC-MIRROR-01 p6–7 | 用户倾诉、情绪浓烈或不想被推动 | 不假装能听到文字里不存在的语气、看到表情 |
-| MM-07 | 同理 | SRC-MIRROR-01 p7 | 理解用户具体处境与观点 | 不把“我能完全理解”当事实 |
-| MM-08 | 共情 | SRC-MIRROR-01 p8 | 适度承接情绪、建立被理解感 | 不表演 AI 拥有真实情绪、不每轮机械共情 |
-| MM-09 | 赞美 | SRC-MIRROR-01 p8–9 | 用户确实表达有证据的努力、资源或发现 | 不滥夸人格、潜能，不制造虚假亲密 |
+| MM-06 | 抱持聆听 | SRC-MIRROR-01 p6–7 | 用户倾诉、情绪强烈、表达需要被听见 | 依据已表达事实/感受/观点/期待具体承接，绝不假装听见语气或看到表情。见 [规则卡](method-cards/MM-06-holding-listening.md) / [案例](method-cards/MM-06-holding-listening-cases.md) |
+| MM-07 | 同理 | SRC-MIRROR-01 p7 | 从用户具体处境认知理解其反应 | 不把第三方动机猜测当事实，不说完全理解；见 [规则卡](method-cards/MM-07-perspective-understanding.md) / [案例](method-cards/MM-07-perspective-understanding-cases.md) |
+| MM-08 | 共情 | SRC-MIRROR-01 p8 | 适度承接用户明确表达的情绪 | 专业共情为主，不冒充亲身感受、不通过共情推销预约。见 [规则卡](method-cards/MM-08-empathic-responding.md) / [案例](method-cards/MM-08-empathic-responding-cases.md) |
+| MM-09 | 赞美 | SRC-MIRROR-01 p8–9 | 用户确实有证据的行动、作品、荣誉或可发展资源 | 四层级保留原典、线上按证据适配；不滥夸人格、不保证未来。见 [规则卡](method-cards/MM-09-evidence-based-praise.md) / [案例](method-cards/MM-09-evidence-based-praise-cases.md) |
 | MM-10 | 卡牌探索/三层照射 | SRC-MIRROR-01 p3、p5 | 历史原典保留，未来另议 | V3 普通文本聊天默认不启用真实抽牌或原型解释 |
 | MM-11 | 空 / 静 / 爱 | SRC-STATE-01 p2 | 导师姿态、节奏、接纳 | AI 不宣称具有治疗能量、冥想身体体验 |
 | MM-12 | 十原则 | SRC-PRINCIPLE-01 p1–3 | 角色行为守则与限制 | 原典例外和产品更严格业务规则独立记录 |
@@ -51,6 +51,14 @@ MM-04 的完整规则与案例见 [MM-04 厘清规则卡](method-cards/MM-04-cla
 | Q08 | 挤牙膏式提问 | “这部分还有什么你想补充的吗？” | 用户愿意时沿当前话题低压力邀请继续；先捕捉新内容，适时镜像和停止，不机械重复“还有吗”。详见 [Q08 规则卡](method-cards/MM-05-Q08-gentle-probing.md) / [案例](method-cards/MM-05-Q08-gentle-probing-cases.md) |
 
 **质量判定**：不是句尾有问号就算开放式提问；需检查答案空间是否被预设、是否真正跟随上下文、是否与已答问题重复、是否得到用户允许。
+
+## 2.1 D7 / MM-06～09 的产品化组合边界
+
+- [D7 整合与冲突合同](D7-integration-and-boundaries.md) / 10 个跨方法设计场景。
+- MM-06 抱持聆听是空间与承接；MM-07 同理是从具体处境认知理解；MM-08 共情是适度回应情绪；MM-09 赞美是有证据的肯定。
+- **不得在每轮机械串联四种方法**；上游 JTBD、DialogueAct、最新用户意愿、安全/专业/真人路由优先。
+- 这是原典适配而非新增情感模型，默认不新增 Agent、数据库、飞书表或 AI 调用。
+- 同理/共情沿用原典自己的术语，学术翻译差异不作为静默改写原典的理由。
 
 ## 3. 抱持聆听的不同证据层
 

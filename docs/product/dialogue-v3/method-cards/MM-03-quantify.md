@@ -1,6 +1,6 @@
 # A03｜MM-03「量化：数据化」方法规则卡 v0.1
 
-> 阶段：D6 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+> 阶段：D6 / PRODUCT_APPROVED（2026-12-06，设计批准） / ALL_EXECUTION_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第 4 页「三、量化：数据化」；关联第 5 页 Q05「刻度尺」。
 > 历史产品参考：PRODUCT-V19-01《解忧小屋 V1.2 · AI 轻量心理导诊规则 PRD》第 3–4 页。原典与历史产品合同均保留独立来源，不等同于以下新增适配。
 > 此文件仅是设计规则卡；不是已生效的 Prompt、API 或数据库结构。
@@ -170,4 +170,4 @@
 
 **停止条件**：用户已得到足够清晰的因素关系，或拒绝、无法继续、当前情绪更需倾听、任务切换、出现高优先路由。即使没有任何数字，也可以认为本轮方法已完成其支持目的。
 
-当前状态：DESIGN_ONLY / PRODUCT_REVIEW_PENDING / RULE_NOT_TESTED / HANDLER_NOT_TESTED / REAL_MODEL_NOT_TESTED / MENTOR_REVIEW_NOT_TESTED / STAGING_NOT_TESTED / PRODUCTION_NOT_TESTED。
+当前状态：PRODUCT_APPROVED（设计） / RULE_NOT_TESTED / HANDLER_NOT_TESTED / REAL_MODEL_NOT_TESTED / MENTOR_REVIEW_NOT_TESTED / STAGING_NOT_TESTED / PRODUCTION_NOT_TESTED。下一阶段：D7 / MM-06～09，见 [D7 整合与冲突合同](../D7-integration-and-boundaries.md)。

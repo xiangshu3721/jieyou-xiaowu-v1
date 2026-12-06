@@ -24,9 +24,10 @@
 | APP-CLARIFY-01 | SRC-MIRROR-01 p5；历史产品参考 PRODUCT-V19-01 p3 | 关键语义、指代、场景/范围不清；A→B 主题关系不明；表面矛盾或 AI 理解待核验 | 只澄清会实质影响理解的一个点；用户确认/纠正后更新；详见 [MM-04 厘清规则卡](method-cards/MM-04-clarify.md) 与[18 场景 + 5 组多轮案例](method-cards/MM-04-clarify-cases.md) | 不预设心理原因，不强行判定跑题/换题，不无限追问；用户纠正后撤回旧假设 |
 | APP-OPEN-01 | SRC-MIRROR-01 p5–6 | 普通探索且存在值得探索的未知 | 真开放、与上下文相关、少而有价值，见 [MM-05 总控规则](method-cards/MM-05-open-question-core.md) | [场景及多轮验收](method-cards/MM-05-open-question-cases.md) |
 | APP-OPEN-02 | 产品最新要求 | 用户明确“你来问/你倒是问啊” | 本轮实际提出一个有价值开放问题，硬边界除外 | 最终 reply 真的包含有效提问 |
-| APP-LISTEN-01 | SRC-MIRROR-01 p6–7 | 用户需要表达或不愿被推动 | 抱持、允许留白；不消极空话 | 具体回应而非模板 |
-| APP-EMPATHY-01 | SRC-MIRROR-01 p7–8 | 有真实情绪线索需要承接 | 不假装 AI 自己有情绪，不每轮重复 | 语言不夸张 |
-| APP-PRAISE-01 | SRC-MIRROR-01 p8–9 | 有真实努力或选择的证据 | 具体、有据；避免奉承 | 赞美有证据 |
+| APP-LISTEN-01 | SRC-MIRROR-01 p6–7；SRC-STATE-01 p2 | 用户需要表达、希望先听、情绪较强或暂不愿推进 | MM-06 听用户已说的事实/感受/观点/期待；不机械复读，不假装看到肢体或听见声调。见 [规则卡](method-cards/MM-06-holding-listening.md) / [案例](method-cards/MM-06-holding-listening-cases.md) | 正确接住新信息、尊重停顿/拒问，安全或真人优先 |
+| APP-SYMPATHY-01 | SRC-MIRROR-01 p7 | 用户需要从其具体处境理解自己的反应 | MM-07 认知同理，尊重主观体验但不证明第三方动机；不替用户决定。见 [规则卡](method-cards/MM-07-perspective-understanding.md) / [案例](method-cards/MM-07-perspective-understanding-cases.md) | 用户视角有证据、假设允许纠正，不裁判第三方 |
+| APP-EMPATHY-01 | SRC-MIRROR-01 p8 | 用户明确说出感受且适合被承接 | MM-08 专业共情，具体回应已有情绪；不冒充亲身体验，不做商业成交共情。见 [规则卡](method-cards/MM-08-empathic-responding.md) / [案例](method-cards/MM-08-empathic-responding-cases.md) | 不强行安慰、不过度情感卷入、不用共情促成预约 |
+| APP-PRAISE-01 | SRC-MIRROR-01 p8–9 | 用户表达可依据的行为、努力、成就或可发展资源且愿意被肯定 | MM-09 保留原典表象/性格/过往荣誉/潜能四层，文字 H5 只依据实际可见或用户自述事实；不保证成功。见 [规则卡](method-cards/MM-09-evidence-based-praise.md) / [案例](method-cards/MM-09-evidence-based-praise-cases.md) | 不滥夸人格、伪造荣誉、强迫积极或商业诱导 |
 | APP-STATE-01 | SRC-STATE-01 p2 | 任意普通探索 | 低介入、安定节奏、尊重主体 | 不说教不强扭 |
 | APP-TEN-01 | SRC-PRINCIPLE-01 p1–3 | 任意普通探索 | 不预设、投射、情绪对立、评价 | 多轮角色一致 |
 | APP-BOUNDARY-01 | 最新产品约定 | 用户直接索要建议 | 不直接替用户开普通方案，保持真诚并继续自主探索 | 不给任务清单；不机械拒答 |
