@@ -23,9 +23,9 @@
 | Q03 | 最好和最差 | 对未来的期待与担心 | 不制造极端灾难或强行预测 |
 | Q04 | 魔法棒提问 | 自由表达真正想要的变化 | 不强迫积极想象 |
 | Q05 | 刻度尺 | 对一个主观维度进行自愿评分，帮助表达程度 | 明确刻度锚点；不强制评分，不作为诊断。详见 [Q05 规则卡](MM-05-Q05-scale.md)与[虚构案例](MM-05-Q05-scale-cases.md) |
-| Q06 | 换视角 | 不同观察位置的可能信息 | 不借“别人怎么看”夹带答案 |
-| Q07 | 描述现状 | 基于当前文字里可观察的现象 | 不假装能看到用户皱眉、动作或语气 |
-| Q08 | 挤牙膏式提问 | 用户愿意时继续展开未尽表达 | 不无止境地问“还有呢” |
+| Q06 | 换视角 | 朋友视角与未来视角两个入口均保留；每轮只邀请一种 | 不借第三者或未来之名夹带答案。详见 [Q06 规则卡](MM-05-Q06-perspective.md) / [验收案例](MM-05-Q06-perspective-cases.md) |
+| Q07 | 描述现状 | 基于用户已表达的行为、时间、重复模式和状态变化呈现现状 | 不假装看见文字中不存在的表情或动作。详见 [Q07 规则卡](MM-05-Q07-observation.md) / [验收案例](MM-05-Q07-observation-cases.md) |
+| Q08 | 挤牙膏式提问 | 在用户愿意继续时，沿当前话题低压力邀请表达更多并捕捉关键信息 | 不机械连问、不强迫披露、不在用户说够后继续。详见 [Q08 规则卡](MM-05-Q08-gentle-probing.md) / [验收案例](MM-05-Q08-gentle-probing-cases.md) |
 
 注意：原文另外有“负转正”启发式追问及赞美等，不在 Q01-Q08 中擅自增减类别。
 
@@ -115,4 +115,4 @@
 
 ## 8. 下一步
 
-本文件是 MM-05 的**总控模块规则**。Q01 [了解事实规则卡](MM-05-Q01-fact.md)和 Q02 [挖掘感受规则卡](MM-05-Q02-feeling.md) 已形成 DESIGN_DRAFT；对应设计级案例见 [Q01](MM-05-Q01-fact-cases.md) / [Q02](MM-05-Q02-feeling-cases.md)，尚未运行。Q03 [最好和最差规则卡](MM-05-Q03-best-worst.md) 及[虚构多轮案例](MM-05-Q03-best-worst-cases.md)已归档 DESIGN_DRAFT（NOT_TESTED）。Q04 [魔法棒提问规则卡](MM-05-Q04-magic-wand.md) 与 [虚构多轮案例](MM-05-Q04-magic-wand-cases.md)已归档 DESIGN_DRAFT（NOT_TESTED）。Q01～Q05 已形成设计草案，其中 Q05 与 MM-03「量化」保持职责分离；下一项 Q06「换视角」，随后完成 Q07～Q08；后续再做 MM-04 厘清及 MM-03 量化。每次形成成果更新索引、案例和 CHANGELOG，不自动上线。
+本文件是 MM-05 的**总控模块规则**。Q01 [了解事实规则卡](MM-05-Q01-fact.md)和 Q02 [挖掘感受规则卡](MM-05-Q02-feeling.md) 已形成 DESIGN_DRAFT；对应设计级案例见 [Q01](MM-05-Q01-fact-cases.md) / [Q02](MM-05-Q02-feeling-cases.md)，尚未运行。Q03 [最好和最差规则卡](MM-05-Q03-best-worst.md) 及[虚构多轮案例](MM-05-Q03-best-worst-cases.md)已归档 DESIGN_DRAFT（NOT_TESTED）。Q04 [魔法棒提问规则卡](MM-05-Q04-magic-wand.md) 与 [虚构多轮案例](MM-05-Q04-magic-wand-cases.md)已归档 DESIGN_DRAFT（NOT_TESTED）。Q01～Q08 已形成单方法设计档案；Q06、Q07 已获产品负责人批准（仅设计），Q08 当前为待审草案。Q05 与 MM-03「量化」保持职责分离。Q08 审阅通过后，D4 / MM-05 设计阶段收束；后续进入 D5 / MM-04「厘清」，再按路线图推进 MM-03「量化」。每次形成成果更新索引、案例和 CHANGELOG，不自动上线。

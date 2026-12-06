@@ -4,6 +4,14 @@
 > 创建：2026-11-27。2026-12-05 从历史 Draft PR #78 恢复设计档案；新恢复分支以 GitHub main `76a95eaf4464318f64b89fef96796eb40e5a989f` 为基线。
 > 历史 PR #78 的 head 已与当前 main 分叉（ahead 10 / behind 20），保留其历史记录，不直接合并或作为新的开发基线。生产实际运行版本仍需单独复验。
 
+## 2026-12-06｜D4.6–D4.8 进度
+
+- [当前路线图](current-roadmap-2026-12-06.md)：记录 Q05–Q08 审阅状态、D4 收束条件和下一阶段 MM-04「厘清」。
+- [Q06「换视角」规则卡](method-cards/MM-05-Q06-perspective.md)与[验收案例](method-cards/MM-05-Q06-perspective-cases.md)：朋友视角与未来视角均保留；产品负责人已批准设计，具体问法可后续调整。
+- [Q07「描述现状」规则卡](method-cards/MM-05-Q07-observation.md)与[验收案例](method-cards/MM-05-Q07-observation-cases.md)：产品负责人已批准设计；文字 H5 只描述有证据的现象，不假装观察线下行为。
+- [Q08「挤牙膏式提问」规则卡](method-cards/MM-05-Q08-gentle-probing.md)与[验收案例](method-cards/MM-05-Q08-gentle-probing-cases.md)：设计草案待产品审阅，强调给空间、跟随当前话题、捕捉新信息和适时停止。
+- 本轮只归档设计文档，不修改运行代码、Prompt、H5、CloudBase、Pages、飞书或生产配置。
+
 ## 2026-12-05｜恢复进度
 
 - [当前路线图](current-roadmap-2026-12-05.md)：当前 main 基线、旧 PR #78 迁移说明、D4 进度和后续计划。
@@ -46,6 +54,12 @@
 - [method-cards/MM-05-Q04-magic-wand-cases.md](method-cards/MM-05-Q04-magic-wand-cases.md)：18 个虚构情境与 5 条多轮轨迹，NOT_TESTED。
 - [method-cards/MM-05-Q05-scale.md](method-cards/MM-05-Q05-scale.md)：Q05「刻度尺」规则卡 v0.1，单一主观维度、自愿评分、刻度锚点与退出机制，DESIGN_DRAFT。
 - [method-cards/MM-05-Q05-scale-cases.md](method-cards/MM-05-Q05-scale-cases.md)：18 个虚构情境与 5 条多轮轨迹，NOT_TESTED。
+- [method-cards/MM-05-Q06-perspective.md](method-cards/MM-05-Q06-perspective.md)：Q06「换视角」规则卡；朋友视角与未来视角均保留，PRODUCT_APPROVED（设计）。
+- [method-cards/MM-05-Q06-perspective-cases.md](method-cards/MM-05-Q06-perspective-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
+- [method-cards/MM-05-Q07-observation.md](method-cards/MM-05-Q07-observation.md)：Q07「描述现状」规则卡，PRODUCT_APPROVED（设计）。
+- [method-cards/MM-05-Q07-observation-cases.md](method-cards/MM-05-Q07-observation-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
+- [method-cards/MM-05-Q08-gentle-probing.md](method-cards/MM-05-Q08-gentle-probing.md)：Q08「挤牙膏式提问」规则卡，DESIGN_DRAFT / PRODUCT_REVIEW_PENDING。
+- [method-cards/MM-05-Q08-gentle-probing-cases.md](method-cards/MM-05-Q08-gentle-probing-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
 
 当前先做 MM-05 开放式提问质量，再细化 MM-04 厘清、MM-03 量化；不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
 

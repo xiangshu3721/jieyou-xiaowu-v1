@@ -18,6 +18,9 @@
 | APP-FOCUS-01 | SRC-MIRROR-01 p4 | 多条困扰交织、焦点确认/调整、用户选择换题 | 低介入聚焦，不强制选题；由用户确认，Issue 由专用模块控制。细则见 [MM-02-focus.md](method-cards/MM-02-focus.md) | [16 场景 + 4 多轮轨迹](method-cards/MM-02-focus-cases.md) |
 | APP-QUANT-01 | SRC-MIRROR-01 p4 | 用户明确希望拆分、比较多个因素或方向 | MM-03 负责更广的因素/选项梳理与相对权重；量化可选，不机械打分 | 不发无关量表，不把主观权重冒充客观数据 |
 | APP-SCALE-01 | SRC-MIRROR-01 p5（结合 p4 量化背景） | 用户愿意表达一个已明确主观维度的程度 | Q05 使用单一刻度、清楚锚点；分数由用户解释，可拒绝或改用文字。详见 [Q05 规则卡](method-cards/MM-05-Q05-scale.md) 与[虚构案例](method-cards/MM-05-Q05-scale-cases.md) | 不把分数当诊断、客观事实或人格评分；不与 MM-03 多因素量化混用 |
+| APP-PERSPECTIVE-01 | SRC-MIRROR-01 p5 | 当前主题明确，用户愿意暂时改变观察位置 | Q06 保留 FRIEND_VIEW 与 FUTURE_VIEW 两种入口；一轮只用一种，用户自己生成观察。详见 [Q06 规则卡](method-cards/MM-05-Q06-perspective.md) | 不替朋友/未来的自己编造建议或结果；用户拒绝即退出 |
+| APP-OBSERVE-01 | SRC-MIRROR-01 p6 | 用户已表达可观察的行为、时间、重复模式或状态变化 | Q07 只描述有证据的现象，区分观察与解释；详见 [Q07 规则卡](method-cards/MM-05-Q07-observation.md) | 不虚构线下观察，不从行为推断人格或临床状态 |
+| APP-EXPAND-01 | SRC-MIRROR-01 p5–6 | 用户愿意继续表达，且当前话题存在自然延展线索 | Q08 沿同一话题低压力邀请继续，先回应新信息，适时停止。详见 [Q08 规则卡](method-cards/MM-05-Q08-gentle-probing.md) | 不机械重复“还有吗”、不强迫披露、不因短答/沉默推断隐瞒 |
 | APP-CLARIFY-01 | SRC-MIRROR-01 p5 | 表达模糊或纠正理解 | 以最新确认事实为准，不暗设归因 | 纠正后不沿用旧结论 |
 | APP-OPEN-01 | SRC-MIRROR-01 p5–6 | 普通探索且存在值得探索的未知 | 真开放、与上下文相关、少而有价值，见 [MM-05 总控规则](method-cards/MM-05-open-question-core.md) | [场景及多轮验收](method-cards/MM-05-open-question-cases.md) |
 | APP-OPEN-02 | 产品最新要求 | 用户明确“你来问/你倒是问啊” | 本轮实际提出一个有价值开放问题，硬边界除外 | 最终 reply 真的包含有效提问 |
