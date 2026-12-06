@@ -1,6 +1,6 @@
 # A03｜MM-04「厘清」方法规则卡 v0.1
 
-> 阶段：D5.1 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / IMPLEMENTATION_NOT_TESTED。
+> 阶段：D5.1 / PRODUCT_APPROVED（2026-12-06，设计批准） / IMPLEMENTATION_NOT_TESTED / EXPERIENCE_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第 5 页「四、厘清」。
 > 历史产品参考：PRODUCT-V19-01《解忧小屋 V1.2 · AI 轻量心理导诊规则 PRD》第 3 页；仅作历史产品化参考，不自动覆盖 V3.1 最新合同。
 > 本卡是 V3.1 产品适配草案，不是原典改写，也不是已生效的 Prompt、API 或服务端规则。
@@ -147,4 +147,4 @@ NO_METHOD / LISTEN       锁定一个最重要的歧义点
 
 设计级建议门槛：总分至少 8/10，且所有硬性失败为 0。真实模型、导师盲评、Handler、Staging、Production 尚未执行。
 
-当前状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / ALL_EXECUTION_NOT_TESTED。
+当前状态：PRODUCT_APPROVED（设计） / ALL_EXECUTION_NOT_TESTED。下一设计阶段为 D6 / MM-03「量化」，详见 [规则卡](MM-03-quantify.md) 与 [验收案例](MM-03-quantify-cases.md)。

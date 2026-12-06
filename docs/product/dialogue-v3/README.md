@@ -4,6 +4,13 @@
 > 创建：2026-11-27。2026-12-05 从历史 Draft PR #78 恢复设计档案；新恢复分支以 GitHub main `76a95eaf4464318f64b89fef96796eb40e5a989f` 为基线。
 > 历史 PR #78 的 head 已与当前 main 分叉（ahead 10 / behind 20），保留其历史记录，不直接合并或作为新的开发基线。生产实际运行版本仍需单独复验。
 
+## 2026-12-06｜D5 产品批准与 D6「量化」设计启动
+
+- D5 / MM-04「厘清」产品负责人已批准设计（仅设计）。保留原规则卡及 18 个虚构场景、5 组多轮轨迹；所有执行层仍未测。
+- 新增 [MM-03「量化」规则卡](method-cards/MM-03-quantify.md)与[设计级验收案例](method-cards/MM-03-quantify-cases.md)：D6 首轮设计草案，16 条规则、18 个独立虚构场景、5 组多轮轨迹，待产品审阅。
+- MM-03 处理同一 Issue 的真实因素/选项梳理和自愿主观比较；Q05 只处理单一主观维度刻度，不自动换算百分比，不替用户决策。
+- 仍在 PR #87 的设计文档分支；未触碰代码、H5、模型服务、飞书、CloudBase 或 ASVA。
+
 ## 2026-12-06｜D4 收束与 D5 启动
 
 - Q08「挤牙膏式提问」已于 2026-12-06 获产品负责人批准（仅设计）；D4 / MM-05 的 Q01–Q08 设计包收束。
@@ -67,10 +74,12 @@
 - [method-cards/MM-05-Q07-observation-cases.md](method-cards/MM-05-Q07-observation-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
 - [method-cards/MM-05-Q08-gentle-probing.md](method-cards/MM-05-Q08-gentle-probing.md)：Q08「挤牙膏式提问」规则卡，PRODUCT_APPROVED（设计）。
 - [method-cards/MM-05-Q08-gentle-probing-cases.md](method-cards/MM-05-Q08-gentle-probing-cases.md)：18 个虚构情境与 5 组多轮轨迹，NOT_TESTED。
-- [method-cards/MM-04-clarify.md](method-cards/MM-04-clarify.md)：D5 / MM-04「厘清」规则卡，DESIGN_DRAFT / PRODUCT_REVIEW_PENDING。
+- [method-cards/MM-04-clarify.md](method-cards/MM-04-clarify.md)：D5 / MM-04「厘清」规则卡，PRODUCT_APPROVED（设计）。
 - [method-cards/MM-04-clarify-cases.md](method-cards/MM-04-clarify-cases.md)：18 个虚构场景与 5 组多轮轨迹，NOT_TESTED。
+- [method-cards/MM-03-quantify.md](method-cards/MM-03-quantify.md)：D6 / MM-03「量化」规则卡，DESIGN_DRAFT / PRODUCT_REVIEW_PENDING。
+- [method-cards/MM-03-quantify-cases.md](method-cards/MM-03-quantify-cases.md)：18 个虚构场景和 5 组多轮轨迹，NOT_TESTED。
 
-D4 / MM-05 的 Q01–Q08 设计包已收束；当前进入 D5 / MM-04「厘清」，其后是 D6 / MM-03「量化」。不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
+D4 / MM-05 的 Q01–Q08 设计包已形成，D5 / MM-04「厘清」设计已获批准；当前进入 D6 / MM-03「量化」设计审阅。之后为 D7–D9。不改原典编号。v1.9.0 正式发布成功，不意味着 V3.1 已开发。
 
 ## 当前阶段交付物（A02 / A03）
 

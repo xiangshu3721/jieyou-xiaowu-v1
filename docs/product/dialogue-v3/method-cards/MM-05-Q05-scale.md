@@ -1,8 +1,8 @@
 # A03 / MM-05 / Q05｜「刻度尺」方法规则卡 v0.1
 
-> **状态**：DESIGN_DRAFT / PRODUCT_NOT_APPROVED / RULE_NOT_TESTED / HANDLER_NOT_TESTED / REAL_MODEL_NOT_TESTED / STAGING_NOT_TESTED。
+> **状态**：PRODUCT_APPROVED（设计，2026-12-06 前已确认） / RULE_NOT_TESTED / HANDLER_NOT_TESTED / REAL_MODEL_NOT_TESTED / STAGING_NOT_TESTED。
 > **原典**：SRC-MIRROR-01《镜像技术(1).pdf》第 5 页「八种开放式提问」第 5 类「刻度尺」；相关背景见第 4 页「三、量化：数据化」。
-> **关联**：[MM-05 总控规则](MM-05-open-question-core.md)、[MM-03 量化映射](../mirror-method-mapping.md)、[Q02 挖掘感受](MM-05-Q02-feeling.md)。
+> **关联**：[MM-05 总控规则](MM-05-open-question-core.md)、[MM-03 量化规则卡](MM-03-quantify.md)与[虚构验收案例](MM-03-quantify-cases.md)、[Q02 挖掘感受](MM-05-Q02-feeling.md)。
 > 本卡只定义解忧小屋的产品化适配，不改写原典，不代表已写入 Prompt、代码或生产。
 
 ## 0. 原典保真：原文说了什么，没有说什么

@@ -16,7 +16,7 @@
 | 规则 ID | 来源 | 触发 / 适用 | 输出约束 / 禁区 | 验证重点 |
 | --- | --- | --- | --- | --- |
 | APP-FOCUS-01 | SRC-MIRROR-01 p4 | 多条困扰交织、焦点确认/调整、用户选择换题 | 低介入聚焦，不强制选题；由用户确认，Issue 由专用模块控制。细则见 [MM-02-focus.md](method-cards/MM-02-focus.md) | [16 场景 + 4 多轮轨迹](method-cards/MM-02-focus-cases.md) |
-| APP-QUANT-01 | SRC-MIRROR-01 p4 | 用户明确希望拆分、比较多个因素或方向 | MM-03 负责更广的因素/选项梳理与相对权重；量化可选，不机械打分 | 不发无关量表，不把主观权重冒充客观数据 |
+| APP-QUANT-01 | SRC-MIRROR-01 p4（历史 PRD V1.2 p3–4） | 同一 Issue 中用户愿意梳理真实因素/方向、比较重要程度或主观权重 | MM-03 自愿采用 FACTOR_MAP / OPTION_MAP / RELATIVE_COMPARE；允许只整理不评分；参见 [MM-03 规则卡](method-cards/MM-03-quantify.md) 与[虚构案例](method-cards/MM-03-quantify-cases.md) | 不编造候选、不强求固定项数、不把不同维度分数直接比较/归一化、不替用户决策；情绪缠绕时停止 |
 | APP-SCALE-01 | SRC-MIRROR-01 p5（结合 p4 量化背景） | 用户愿意表达一个已明确主观维度的程度 | Q05 使用单一刻度、清楚锚点；分数由用户解释，可拒绝或改用文字。详见 [Q05 规则卡](method-cards/MM-05-Q05-scale.md) 与[虚构案例](method-cards/MM-05-Q05-scale-cases.md) | 不把分数当诊断、客观事实或人格评分；不与 MM-03 多因素量化混用 |
 | APP-PERSPECTIVE-01 | SRC-MIRROR-01 p5 | 当前主题明确，用户愿意暂时改变观察位置 | Q06 保留 FRIEND_VIEW 与 FUTURE_VIEW 两种入口；一轮只用一种，用户自己生成观察。详见 [Q06 规则卡](method-cards/MM-05-Q06-perspective.md) | 不替朋友/未来的自己编造建议或结果；用户拒绝即退出 |
 | APP-OBSERVE-01 | SRC-MIRROR-01 p6 | 用户已表达可观察的行为、时间、重复模式或状态变化 | Q07 只描述有证据的现象，区分观察与解释；详见 [Q07 规则卡](method-cards/MM-05-Q07-observation.md) | 不虚构线下观察，不从行为推断人格或临床状态 |

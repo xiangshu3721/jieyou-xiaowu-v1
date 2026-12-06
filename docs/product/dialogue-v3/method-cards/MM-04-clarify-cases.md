@@ -1,6 +1,6 @@
 # A03｜MM-04「厘清」设计级验收案例 v0.1
 
-> 状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / NOT_TESTED。
+> 状态：PRODUCT_APPROVED（2026-12-06，设计批准） / NOT_TESTED（所有执行）。
 > 全部为虚构场景，不是真实用户记录、模型运行日志或已执行测试。
 > 评估重点：把关键表达弄清楚，而不是把用户盘问到底。
 
