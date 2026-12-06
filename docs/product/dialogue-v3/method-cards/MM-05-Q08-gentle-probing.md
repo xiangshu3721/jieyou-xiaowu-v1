@@ -1,6 +1,6 @@
 # A03 / MM-05 / Q08「挤牙膏式提问」规则卡 v0.1
 
-> 阶段：D4.8 / DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / IMPLEMENTATION_NOT_TESTED。
+> 阶段：D4.8 / PRODUCT_APPROVED（2026-12-06，设计批准） / IMPLEMENTATION_NOT_TESTED / EXPERIENCE_NOT_TESTED。
 > 原典：SRC-MIRROR-01《镜像技术(1).pdf》第 5 页“开放式提问的时候，不要打断对方”“不断追问：还有吗？”“捕捉关键信息”；第 6 页 Q08“挤牙膏式提问：持续引导对方表达更多，如‘还有吗？’‘能再说说吗？’”。
 > 本卡保留原典方法名称和原意；产品适配的关键是：**邀请继续，而不是逼迫继续。**
 

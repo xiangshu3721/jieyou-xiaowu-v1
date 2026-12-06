@@ -1,6 +1,6 @@
 # A03 / MM-05 / Q08「挤牙膏式提问」设计级验收案例 v0.1
 
-> 状态：DESIGN_DRAFT / PRODUCT_REVIEW_PENDING / NOT_TESTED。
+> 状态：PRODUCT_APPROVED（2026-12-06，设计批准） / NOT_TESTED（所有执行）。
 > 全部为虚构场景。验收重点不是“问出更多信息”，而是判断用户是否愿意继续、AI 是否给足表达空间、能否在适当时停下来。
 
 ## 1. 18 个独立场景
