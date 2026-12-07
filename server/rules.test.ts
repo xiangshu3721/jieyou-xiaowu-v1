@@ -314,6 +314,27 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('不用教我怎么办，但我现在该怎么和主管谈？').user_intent).toBe('WANTS_ACTION');
   });
 
+  it('D9-P2：本轮最后一个明确提问偏好覆盖同一 Issue 的旧偏好', () => {
+    const oldNoAsk = '用户：今天我就想说说，先别问。';
+    const invite = '现在你问我一个问题吧。';
+    expect(resolveConversationIntent(invite, oldNoAsk)).toBe('WANTS_CLARITY');
+    const invited = analyzeConversation(invite, oldNoAsk, { userTurnCount: 2 });
+    expect(invited).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
+
+    const oldAsk = '用户：最近工作压力很大。\\n用户：你可以问我一个问题。';
+    const stop = analyzeConversation('先别问了，我想把这段话说完。', oldAsk, { userTurnCount: 3 });
+    expect(stop.no_more_questions).toBe(true);
+    expect(stop.ask_question).toBe(false);
+
+    const actionWithoutQuestion = analyzeConversation('别问了，直接给我一个办法。', oldAsk, { userTurnCount: 3 });
+    expect(actionWithoutQuestion.user_intent).toBe('WANTS_ACTION');
+    expect(actionWithoutQuestion.no_more_questions).toBe(true);
+    expect(actionWithoutQuestion.ask_question).toBe(false);
+
+    expect(analyzeConversation('先别问了，但你现在问我一个问题吧。', oldNoAsk, { userTurnCount: 2 }).no_more_questions).toBe(false);
+    expect(analyzeConversation('你现在问我一个问题吧，但先别问了。', oldNoAsk, { userTurnCount: 2 }).no_more_questions).toBe(true);
+  });
+
   it('D9-P1：本轮明确求助/倾诉优先于历史上下文自动命中的测评候选', () => {
     const context = '用户：我长期在亲密关系里不安，总担心被抛下，也想知道自己是不是总在重复类似的关系模式。';
 

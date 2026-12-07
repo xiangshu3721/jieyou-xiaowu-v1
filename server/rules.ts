@@ -500,6 +500,20 @@ function intentClauses(text: string) {
   return text.split(/(?:但是|不过|可是|但)|[，,。！？!?；;\n]+/).map((clause) => clause.trim()).filter(Boolean);
 }
 
+type ExplicitQuestionPreference = 'ASK' | 'DONT_ASK' | null;
+const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|现在你问我|接下来问我|可以继续问我|你继续问我/;
+const questionDeclinePattern = /别(?:再)?问(?:我)?(?:了|吧|啊)?|不要再问(?:我)?|先别问(?:我)?|暂时别问(?:我)?|不想被问|不想再回答问题|不要追问|别追问/;
+
+/** 同一条消息里若先后改口，以最后一个明确的提问偏好为准。 */
+function explicitQuestionPreference(text: string): ExplicitQuestionPreference {
+  const clauses = intentClauses(text);
+  for (const clause of clauses.reverse()) {
+    if (questionInvitationPattern.test(clause)) return 'ASK';
+    if (questionDeclinePattern.test(clause)) return 'DONT_ASK';
+  }
+  return null;
+}
+
 function hasExplicitActionRequest(text: string) {
   // Advice-related words can be quoted only to reject them. Keep the scope
   // local to each clause so a later, affirmative request still takes effect:
@@ -566,6 +580,8 @@ function detectIntent(text: string): UserIntent {
   if (endPatterns.some((pattern) => pattern.test(text))) return 'WANTS_END';
   if (isUndecidedHumanHelpQuestion(text)) return 'WANTS_CLARITY';
   if (wantsHumanBooking(text)) return 'WANTS_HUMAN';
+  // 用户本轮明确邀请提问时，覆盖同一 Issue 先前“只听/别问”的偏好。
+  if (explicitQuestionPreference(text) === 'ASK') return 'WANTS_CLARITY';
   // A correction is not automatically an invitation to analyse the user. It
   // takes priority unless the same turn contains a clear new request for help.
   if (correctionPatterns.some((pattern) => pattern.test(text))) {
@@ -900,11 +916,11 @@ export function selectDialogueStrategy(input: {
   // 当前明确想知道下一步时，不能被历史上下文自动命中的测评候选抢占；
   // 只有用户本轮明确邀请测评，才允许 ASSESSMENT 成为主要动作。
   if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) {
-    return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
+    return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
   }
   if (input.assessment.needed) return 'ASSESSMENT';
   // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
-  if (input.intent === 'WANTS_ACTION') return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
+  if (input.intent === 'WANTS_ACTION') return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
   if (input.supportFeedback) return 'CLARIFY_GOAL';
   if (input.intent === 'WANTS_CLARITY' && input.nextQuestion && input.questionValue >= 0.6) return 'CLARIFY_FACT';
   // JTBD-02B P1-A/D4：倾听为主时不被追问策略覆盖；明确想探索时保留有价值提问
@@ -1200,11 +1216,13 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || safety !== 'NO_SIGNAL_DETECTED'
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
+    || explicitQuestionPreference(text) === 'DONT_ASK'
     || options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
   const openQuestionRequested = !hardNoQuestionBoundary;
   const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest });
-  const askQuestion = !handoffReady
+  const askQuestion = !hardNoQuestionBoundary
+    && !handoffReady
     && responseGoal !== 'HANDOFF'
     && responseGoal !== 'HELP'
     && responseGoal !== 'ASSESSMENT'

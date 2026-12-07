@@ -238,6 +238,57 @@ describe('worker handler API 契约', () => {
     expect(body.diagnostics).toEqual(expect.objectContaining({ codes: ['MODEL_SUCCESS', 'MODEL_PARSE_FAILED'], fallback_used: false }));
   });
 
+  it('D8-T02/T03：同一 Issue 的最新提问偏好覆盖旧偏好，并成为 Worker 硬边界', async () => {
+    const issueId = 'issue-question-preference';
+    let promptsSeen: string[] = [];
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ content?: string }> };
+      promptsSeen.push(payload.messages?.[0]?.content || '');
+      return deepSeekResponse('你愿意继续说说吗？');
+    });
+
+    const invite = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '今天我就想说说，先别问。', issueId },
+        { role: 'assistant', content: '好，我先听着。', issueId },
+        { role: 'user', content: '现在你问我一个问题吧。', issueId },
+      ],
+    }), baseEnv);
+    const inviteBody = await json(invite);
+    expect(inviteBody.analysis).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
+    expect(promptsSeen[0]).toContain('"open_question_allowed":true');
+
+    const stop = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '最近工作压力很大。', issueId },
+        { role: 'assistant', content: '你可以问我一个问题。', issueId },
+        { role: 'user', content: '先别问了，我想把这段话说完。', issueId },
+      ],
+    }), baseEnv);
+    const stopBody = await json(stop);
+    expect(stopBody.analysis).toMatchObject({ no_more_questions: true, ask_question: false });
+    expect(promptsSeen[1]).toContain('"open_question_allowed":false');
+    expect(stopBody.reply).not.toMatch(/[？?]/);
+
+    const actionStop = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '最近工作压力很大。', issueId },
+        { role: 'assistant', content: '你可以问我一个问题。', issueId },
+        { role: 'user', content: '别问了，直接给我一个办法。', issueId },
+      ],
+    }), baseEnv);
+    const actionBody = await json(actionStop);
+    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', no_more_questions: true, ask_question: false });
+    expect(promptsSeen[2]).toContain('"open_question_allowed":false');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   it('P2：纠正理解不追问，明确求助即时切换为实际帮助', async () => {
     const cases = [
       {
