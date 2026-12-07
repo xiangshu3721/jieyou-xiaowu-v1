@@ -1,6 +1,6 @@
 # D9｜对话系统自动化 Fixture 覆盖报告 v0.1
 
-> 阶段：D9-S2 / FIXTURE_IMPLEMENTATION / QUALITY_GATE_PASS。
+> 阶段：D9-S3 / GAP_FIX_IMPLEMENTATION / QUALITY_GATE_PENDING。
 > 来源：PR #87 中的 `D8-conversation-system-cases.md`（设计基线 commit `2bde1fc86f3b4f4d0ee60745661bf8d8f1d52a5a`）。
 > 本轮只新增测试数据、测试代码与覆盖说明；不修改聊天运行逻辑、Prompt、API、H5、预约、飞书、CloudBase、Pages 或生产配置。
 
@@ -14,30 +14,27 @@
 
 | 状态 | 数量 | 含义 |
 | --- | ---: | --- |
-| EXECUTABLE | 28 | 可由现有确定性服务端函数直接验证 |
+| EXECUTABLE | 29 | 可由现有确定性服务端函数直接验证 |
 | WORKER_CONTRACT | 1 | D8-T31；真实调用 Worker Handler，但 DeepSeek 使用 mock |
 | MODEL_REVIEW | 6 | 保存模型评测提示词、评分维度与禁止行为；本轮不调用真实模型 |
-| KNOWN_GAP | 1 | D8-T10；以当前代码行为建立基线，同时保留目标行为，明确登记差距 |
+| KNOWN_GAP | 0 | 本轮已将之前登记的确定性差距转成回归测试并修复 |
 | **合计** | **36** | 每个 D8-T01～T36 均有独立 Fixture |
 
-### 已登记的单轮已知差距
+### 本轮关闭的确定性差距
 
-- **D8-T02｜旧拒问后重新邀请提问**：已由 PR #88 的 D9-P2 修复，当前 Fixture 改为验证最新 ASK 覆盖旧 DONT_ASK，并检查 `modelGuidanceFor.open_question_allowed=true`。
-- **D8-T10｜纠正金钱主题**：当 Issue 已带 `MONEY` 标签时，“我现在只想聊工作，跟钱没关系”未命中当前否认词规则，旧标签仍可能保留。Fixture 固定记录当前基线，目标是撤销已被用户否认的主题。
+- **D8-T02｜最新邀问覆盖旧拒问**：PR #88 已修复，本轮保留 Fixture 回归。
+- **D8-T10｜纠正金钱主题**：本轮扩展显式否认规则，用户说“跟钱没关系”时，服务端撤销当前 Issue 的旧 `MONEY` 标签。
+- **D8-MT-A｜拒问偏好跨轮持续**：本轮延续同一 Issue 最近一次明确 DONT_ASK；只有最新明确 ASK 才解除禁问。
+- **D8-MT-B｜纠正后重新探索**：本轮将“想先看看怎么理解这份压力”识别为 WANTS_CLARITY。
 
-此外，多轮轨迹也捕获两项表达识别差距：
-
-2. **D8-MT-A｜拒问偏好跨轮持续**：首轮“先别问”已由 PR #88 的显式问题偏好识别为禁问；但中间轮用户只补充“前两天连续加班，我特别累”时，当前规则只检查最新消息，未延续此前 DONT_ASK。目标是拒问偏好持续到用户明确改口。
-3. **D8-MT-B｜纠正后重新探索**：用户说“我想先看看怎么理解这份压力”时，当前 `detectIntent` 仍返回 VENTING；目标是识别为 WANTS_CLARITY。
-
-三项（T10、MT-A、MT-B）均标记为 KNOWN_GAP，不计为目标行为 PASS；后续修复时必须更新基线断言与回归结果。
+以上差距均转成确定性回归测试；是否全部通过以本 PR Quality Gate 为准。
 
 ## 3. 8 组多轮轨迹
 
 | 轨迹 | 状态 | 主要检查 |
 | --- | --- | --- |
-| MT-A 拒问偏好跨轮持续 | KNOWN_GAP | 首轮 DONT_ASK 未延续到下一轮事实表达；最终明确 ASK 已由 PR #88 覆盖 |
-| MT-B 纠正后重新探索 | KNOWN_GAP | “怎么理解这份压力”未映射为 WANTS_CLARITY；事实归因撤回仍单独测试 |
+| MT-A 拒问偏好跨轮持续 | EXECUTABLE | DONT_ASK 跨事实补充持续，最新 ASK 解除禁问 |
+| MT-B 纠正后重新探索 | EXECUTABLE | “怎么理解这份压力”映射为 WANTS_CLARITY，纠正后的旧归因不复活 |
 | MT-C 预约后切换话题 | EXECUTABLE | BOOKING_SUBMITTED 封存与新 Issue 隔离 |
 | MT-D 同一困扰多因素关联 | EXECUTABLE | 因果关联不误拆 Issue |
 | MT-E 无帮助反馈 | EXECUTABLE | NO_HELP 与 UNDETERMINED 区分、不自动结案 |

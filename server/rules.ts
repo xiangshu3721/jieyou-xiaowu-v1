@@ -514,6 +514,27 @@ function explicitQuestionPreference(text: string): ExplicitQuestionPreference {
   return null;
 }
 
+/**
+ * 同一 Issue 内延续最近一次明确的提问偏好。
+ * 最新轮有明确改口时优先采用最新值；否则从该 Issue 的用户历史中向前寻找。
+ * Handler 传入的是当前 Issue 上下文，避免跨 Issue 继承旧偏好。
+ */
+function resolveQuestionPreference(latestText: string, contextText = ''): ExplicitQuestionPreference {
+  const latest = explicitQuestionPreference(latestText);
+  if (latest) return latest;
+  const priorUserMessages = contextText
+    .split(/\r?\n/)
+    .filter((line) => !line.trim().startsWith('AI：'))
+    .map((line) => line.replace(/^\s*用户：/, '').trim())
+    .filter(Boolean)
+    .reverse();
+  for (const message of priorUserMessages) {
+    const preference = explicitQuestionPreference(message);
+    if (preference) return preference;
+  }
+  return null;
+}
+
 function hasExplicitActionRequest(text: string) {
   // Advice-related words can be quoted only to reject them. Keep the scope
   // local to each clause so a later, affirmative request still takes effect:
@@ -536,7 +557,7 @@ function isBroadEmotionActionRequest(text: string) {
 }
 
 function hasExplicitClarificationRequest(text: string) {
-  return /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急/.test(text);
+  return /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
 }
 
 function correctionDeclinesExploration(text: string) {
@@ -545,7 +566,9 @@ function correctionDeclinesExploration(text: string) {
 
 export function deniedTopicsForText(text: string) {
   const denied: TopicCode[] = [];
-  if (/(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/.test(text)) denied.push('MONEY');
+  const explicitMoneyDenial = /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/.test(text)
+    || /(?:跟|和|与).{0,3}(?:钱|金钱|经济|收入|财务).{0,4}(?:没关系|没有关系|无关|不相关)/.test(text);
+  if (explicitMoneyDenial) denied.push('MONEY');
   return denied;
 }
 
@@ -1216,7 +1239,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || safety !== 'NO_SIGNAL_DETECTED'
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
-    || explicitQuestionPreference(text) === 'DONT_ASK'
+    || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
     || options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
   const openQuestionRequested = !hardNoQuestionBoundary;
