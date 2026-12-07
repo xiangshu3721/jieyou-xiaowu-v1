@@ -31,7 +31,7 @@ function runCheck(check: Record<string, any>) {
       expect(result).toMatchObject(check.expected);
       if (check.expectedNot) expect(result).not.toMatchObject(check.expectedNot);
       for (const [field, values] of Object.entries(check.expectedNotIncludes || {})) {
-        const actual = (result as Record<string, unknown>)[field];
+        const actual = (result as unknown as Record<string, unknown>)[field];
         for (const value of values as unknown[]) expect(actual).not.toContain(value);
       }
       return;
