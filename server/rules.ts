@@ -878,6 +878,7 @@ export function selectDialogueStrategy(input: {
   openQuestionRequested?: boolean;
   latestText?: string;
   responseGoal?: string;
+  explicitAssessmentRequest?: boolean;
 }): DialogueStrategy {
   if (input.routing === 'SAFETY_SUPPORT') return 'EMPATHIZE';
   if (input.routing === 'HUMAN_MENTOR') return 'HANDOFF';
@@ -896,6 +897,11 @@ export function selectDialogueStrategy(input: {
   if (latestText && professionalPatterns.some((pattern) => pattern.test(latestText)) && isUndecidedHumanHelpQuestion(latestText)) {
     return 'MIRROR';
   }
+  // 当前明确想知道下一步时，不能被历史上下文自动命中的测评候选抢占；
+  // 只有用户本轮明确邀请测评，才允许 ASSESSMENT 成为主要动作。
+  if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) {
+    return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
+  }
   if (input.assessment.needed) return 'ASSESSMENT';
   // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
   if (input.intent === 'WANTS_ACTION') return input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
@@ -907,6 +913,11 @@ export function selectDialogueStrategy(input: {
   if (input.nextQuestion && input.questionValue >= 0.72) return questionField(input.nextQuestion) === 'severity_score' ? 'QUANTIFY' : input.intent === 'WANTS_CLARITY' ? 'CLARIFY_FACT' : 'CONTINUE';
   if (input.problemMap.scene_summary || input.problemMap.user_goal) return 'MIRROR';
   return 'LISTEN';
+}
+
+function explicitlyRequestsAssessment(text: string): boolean {
+  if (/(?:不想|不要|不愿意|拒绝|别做).{0,8}(?:测评|量表|测试)/.test(text)) return false;
+  return /(?:想|希望|愿意|可以|帮我).{0,8}(?:测评|量表|测试)|(?:做|进行|完成).{0,4}(?:测评|量表|测试)/.test(text);
 }
 
 function chooseAssessment(text: string, topics: TopicCode[], complexity: Complexity, userGoal: string | null): AssessmentRecommendation {
@@ -1115,10 +1126,11 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
 
-function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
+function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
   if (routing === 'HUMAN_MENTOR') return 'HANDOFF';
   if (intent === 'WANTS_END') return 'MIRROR';
   if (intent === 'WANTS_COMFORT') return 'LISTEN';
+  if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest) return gaps.length ? 'CLARIFY' : 'MIRROR';
   if (assessment.needed) return 'ASSESSMENT';
   if (intent === 'WANTS_ACTION') return gaps.length ? 'CLARIFY' : 'MIRROR';
   if (intent === 'VENTING') return supportFeedback ? 'MIRROR' : 'LISTEN';
@@ -1160,7 +1172,11 @@ export function analyzeConversation(latestText: string, contextText = '', option
   // Keep the conversation on AI until the user explicitly chooses to book.
   const optionalHumanOffer = false;
   const showBookingButton = handoffReady || optionalHumanOffer;
-  const assessment = handoffReady
+  const explicitAssessmentRequest = explicitlyRequestsAssessment(text);
+  const suppressAutomaticAssessment = routing === 'AI_SUPPORT'
+    && ['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
+    && !explicitAssessmentRequest;
+  const assessment = handoffReady || suppressAutomaticAssessment
     ? { needed: false, recommended_tool: null, reason: null }
     : assessmentCandidate;
   const minimumJudgment = minimumSufficientJudgment(allUserText, complexity, problemMap, sufficiency);
@@ -1169,7 +1185,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const handoffMode = directHumanIntent ? 'DIRECT_HANDOFF' as const : handoffReady ? 'QUICK_HANDOFF' as const : 'NONE' as const;
   const furtherValue = aiFurtherValue(allUserText, complexity, problemMap, supportFeedback);
   const humanLevel = humanHelpLevel(allUserText, intent, complexity, problemMap, supportFeedback);
-  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback);
+  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest);
   const declinedHuman = isHumanHandoffDecline(text);
   const handoffState = declinedHuman ? 'DECLINED' as const : (handoffReady || optionalHumanOffer) ? 'OFFERED' as const : handoffWasOffered ? 'READY' as const : 'NOT_READY' as const;
   const nextQuestionCandidate = handoffReady ? null : chooseNextQuestion(gaps, text, problemMap);
@@ -1187,7 +1203,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
   const openQuestionRequested = !hardNoQuestionBoundary;
-  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal });
+  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest });
   const askQuestion = !handoffReady
     && responseGoal !== 'HANDOFF'
     && responseGoal !== 'HELP'

@@ -314,6 +314,26 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('不用教我怎么办，但我现在该怎么和主管谈？').user_intent).toBe('WANTS_ACTION');
   });
 
+  it('D9-P1：本轮明确求助/倾诉优先于历史上下文自动命中的测评候选', () => {
+    const context = '用户：我长期在亲密关系里不安，总担心被抛下，也想知道自己是不是总在重复类似的关系模式。';
+
+    const action = analyzeConversation('那今天我该先做什么？', context, { userTurnCount: 3 });
+    expect(action.user_intent).toBe('WANTS_ACTION');
+    expect(action.assessment.needed).toBe(false);
+    expect(action.response_goal).toBe('CLARIFY');
+    expect(action.primary_response_strategy).not.toBe('ASSESSMENT');
+
+    const comfort = analyzeConversation('我现在只想倾诉，先别问我问题。', context, { userTurnCount: 3 });
+    expect(comfort.user_intent).toBe('WANTS_COMFORT');
+    expect(comfort.assessment.needed).toBe(false);
+    expect(comfort.response_goal).toBe('LISTEN');
+    expect(comfort.no_more_questions).toBe(true);
+
+    const explicitAssessment = analyzeConversation('我想做测评，看看自己是不是总在重复类似的关系模式。', context, { userTurnCount: 3 });
+    expect(explicitAssessment.assessment.needed).toBe(true);
+    expect(explicitAssessment.response_goal).toBe('ASSESSMENT');
+  });
+
   it('P2：倾诉意愿跨同一 Issue 的事实补充延续，新的求助立即解除', () => {
     const context = '用户：我只想把这些乱七八糟的感觉说出来。\n用户：其实最怕的是下个月房租。';
     expect(resolveConversationIntent('其实最怕的是下个月房租。', '用户：我只想把这些乱七八糟的感觉说出来。')).toBe('WANTS_COMFORT');
