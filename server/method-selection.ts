@@ -61,7 +61,7 @@ const emotionPattern = /焦虑|害怕|恐惧|难受|委屈|生气|愤怒|失望|
 const friendViewPattern = /朋友.{0,12}(?:同样|经历|遇到)|如果.{0,8}朋友|站在朋友的角度|像对待朋友/;
 const futureViewPattern = /未来的我|三年后|几年后|以后回头看|未来回头看/;
 const perspectiveUnderstandingPattern = /站在.{0,8}角度|理解对方的立场|换位思考|从对方的角度/;
-const praiseRequestPattern = /夸夸我|肯定我一下|有什么值得肯定|我做得(?:怎么样|好吗)/;
+const praiseRequestPattern = /夸夸我|肯定我一下|有什么值得肯定|可以夸夸我吗|说说我做得好的地方/;
 const scaleQuestionPattern = /0\s*[-～至到]\s*10|几分|刻度|打分|评分/;
 const gentleProbePattern = /还有什么想补充|还有没有想说|继续说说|再多说一点|这部分还有什么/;
 const switchOrStopControls = new Set([
@@ -108,12 +108,11 @@ export function selectMethodHint(
   }
 
   // MM-09 仅在用户主动邀请且已有具体事实依据时作为候选。
-  if (
-    praiseRequestPattern.test(latest)
-    && analysis.confirmed_facts.length > 0
-    && ['MIRROR', 'LISTEN', 'EMPATHIZE', 'NORMALIZE'].includes(strategy)
-  ) {
-    return { method_id: 'MM_09_EVIDENCE_BASED_PRAISE', reason_code: 'EXPLICIT_USER_REQUEST' };
+  if (praiseRequestPattern.test(latest)) {
+    if (analysis.confirmed_facts.length > 0 && ['MIRROR', 'LISTEN', 'EMPATHIZE', 'NORMALIZE'].includes(strategy)) {
+      return { method_id: 'MM_09_EVIDENCE_BASED_PRAISE', reason_code: 'EXPLICIT_USER_REQUEST' };
+    }
+    return noMethod('INSUFFICIENT_EVIDENCE');
   }
 
   // MM-07 只在用户明确邀请换位理解时出现，不推测第三方真实动机。
@@ -139,7 +138,7 @@ export function selectMethodHint(
         : { method_id: 'MM_06_HOLDING_LISTENING', reason_code: 'STRATEGY_MAPPING' };
 
     case 'CLARIFY_FACT':
-      return /不清楚|指的是谁|什么意思|哪一件|具体是|说的是哪/.test(latest)
+      return /不清楚|指的是谁|具体指谁|指的(?:是)?谁|什么意思|哪一件|具体是|说的是哪/.test(latest)
         ? { method_id: 'MM_04_CLARIFY', reason_code: 'STRATEGY_MAPPING' }
         : { method_id: 'MM_05_Q01_FACT', reason_code: 'STRATEGY_MAPPING' };
 
