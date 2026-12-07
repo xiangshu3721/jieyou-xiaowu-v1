@@ -1226,7 +1226,6 @@ export function analyzeConversation(latestText: string, contextText = '', option
     && responseGoal !== 'HANDOFF'
     && responseGoal !== 'HELP'
     && responseGoal !== 'ASSESSMENT'
-    && intent !== 'WANTS_END'
     && Boolean(nextQuestionCandidate)
     && ['CLARIFY_FACT', 'QUANTIFY', 'CLARIFY_GOAL'].includes(primaryResponseStrategy)
     && questionValue >= 0.72;
