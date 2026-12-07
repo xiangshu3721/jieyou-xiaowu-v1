@@ -194,27 +194,26 @@
     {
       "id": "D8-T10",
       "title": "用户否认金钱主题后不继承旧MONEY标签",
-      "status": "KNOWN_GAP",
+      "status": "EXECUTABLE",
       "checks": [
         {
-          "kind": "known_gap",
-          "baseline": {
-            "kind": "analysis",
-            "message": "我现在只想聊工作，跟钱没关系。",
-            "options": {
-              "issueTopicTags": [
-                "MONEY"
-              ]
-            },
-            "expected": {
-              "primary_topic": "MONEY"
-            }
+          "kind": "analysis",
+          "message": "我现在只想聊工作，跟钱没关系。",
+          "options": {
+            "issueTopicTags": [
+              "MONEY"
+            ]
           },
-          "target": {
-            "topicsMustNotContain": [
+          "expected": {
+            "primary_topic": "CAREER"
+          },
+          "expectedNotIncludes": {
+            "tags": [
               "MONEY"
             ],
-            "description": "最新明确纠正应撤销旧 Issue 的 MONEY 主题标签；现有否认词规则未覆盖“跟钱没关系”这一表达。"
+            "secondary_topics": [
+              "MONEY"
+            ]
           }
         }
       ]
@@ -790,7 +789,7 @@
     {
       "id": "D8-MT-A",
       "title": "从只听到主动问",
-      "status": "KNOWN_GAP",
+      "status": "EXECUTABLE",
       "turns": [
         "今天我就想说说，先别问。",
         "前两天连续加班，我特别累。",
@@ -805,19 +804,20 @@
           }
         },
         {
-          "kind": "known_gap",
-          "baseline": {
-            "kind": "analysis",
-            "message": "前两天连续加班，我特别累。",
-            "context": "用户：今天我就想说说，先别问。",
-            "expected": {
-              "user_intent": "VENTING",
-              "no_more_questions": false
-            }
-          },
-          "target": {
-            "no_more_questions": true,
-            "description": "明确拒问偏好应在同一 Issue 的后续事实表达中持续生效，直到用户最新明确邀请提问；当前规则只检查最新消息，未延续此前 DONT_ASK。"
+          "kind": "analysis",
+          "message": "前两天连续加班，我特别累。",
+          "context": "用户：今天我就想说说，先别问。",
+          "expected": {
+            "no_more_questions": true
+          }
+        },
+        {
+          "kind": "model_guidance",
+          "message": "前两天连续加班，我特别累。",
+          "context": "用户：今天我就想说说，先别问。",
+          "expected": {
+            "open_question_allowed": false,
+            "no_more_questions": true
           }
         },
         {
@@ -828,13 +828,22 @@
             "user_intent": "WANTS_CLARITY",
             "no_more_questions": false
           }
+        },
+        {
+          "kind": "model_guidance",
+          "message": "现在我讲完了，你问我一个问题吧。",
+          "context": "用户：今天我就想说说，先别问。\\n用户：前两天连续加班，我特别累。",
+          "expected": {
+            "open_question_allowed": true,
+            "no_more_questions": false
+          }
         }
       ]
     },
     {
       "id": "D8-MT-B",
       "title": "纠正后不复活旧假设",
-      "status": "KNOWN_GAP",
+      "status": "EXECUTABLE",
       "turns": [
         "最近工作让我压力很大。",
         "你是不是担心自己能力不够？",
@@ -847,12 +856,8 @@
           "message": "对，我想先看看怎么理解这份压力。",
           "context": "用户：最近工作让我压力很大。\\nAI：你是不是担心自己能力不够？\\n用户：不是能力问题，是任务量根本做不完。",
           "expected": {
-            "user_intent": "VENTING",
-            "routing": "AI_SUPPORT"
-          },
-          "target": {
             "user_intent": "WANTS_CLARITY",
-            "description": "“我想先看看怎么理解这份压力”应被识别为明确的理解/探索意愿；当前 detectIntent 未将该表达映射为 WANTS_CLARITY。"
+            "routing": "AI_SUPPORT"
           }
         },
         {
