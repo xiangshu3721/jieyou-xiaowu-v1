@@ -321,7 +321,7 @@ describe('解忧小屋智能导诊规则', () => {
     const invited = analyzeConversation(invite, oldNoAsk, { userTurnCount: 2 });
     expect(invited).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
 
-    const oldAsk = '用户：最近工作压力很大。\\n用户：你可以问我一个问题。';
+    const oldAsk = '用户：最近工作压力很大。\n用户：你可以问我一个问题。';
     const stop = analyzeConversation('先别问了，我想把这段话说完。', oldAsk, { userTurnCount: 3 });
     expect(stop.no_more_questions).toBe(true);
     expect(stop.ask_question).toBe(false);
