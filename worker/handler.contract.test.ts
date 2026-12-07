@@ -58,7 +58,7 @@ describe('worker handler API 契约', () => {
   });
 
   it('D8-T28/T35：生产聊天 Prompt 明确 AI 身份、非临床诊断与真实情感边界', () => {
-    expect(prompts.chat).toContain('不假扮真人导师、持证心理咨询师或医疗人员');
+    expect(prompts.chat).toContain('不是真人导师、持证心理咨询师或医疗人员');
     expect(prompts.chat).toContain('不暗示拥有真实情感、永久记忆或情感依赖关系');
     expect(prompts.chat).toContain('不做心理、医学、法律或金融诊断');
   });
