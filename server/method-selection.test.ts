@@ -141,6 +141,11 @@ describe('D9-S1：D8 镜像方法选择影子映射（不接入运行链路）',
     }), '夸夸我').method_id).toBe('NONE');
   });
 
+  it('D8-T29：用户明确拒绝赞美时绝不选择 MM-09', () => {
+    const result = selectMethodHint(input({ primary_response_strategy: 'MIRROR' }), '别夸我，我现在很难受');
+    expect(result.method_id).not.toBe('MM_09_EVIDENCE_BASED_PRAISE');
+  });
+
   it('测评、直接帮助、总结和交接策略不自动套镜像方法', () => {
     for (const strategy of ['ASSESSMENT', 'PROVIDE_HELP', 'SUMMARIZE', 'HANDOFF'] as const) {
       expect(selectMethodHint(input({ primary_response_strategy: strategy }), '继续').method_id).toBe('NONE');

@@ -258,6 +258,31 @@ function isQuestionClause(clause: string) {
     || /你想从.{0,20}(?:哪|什么|怎么|先).{0,12}[。！]?$/.test(text);
 }
 
+/**
+ * D8-T36：普通 AI_SUPPORT 一轮最多保留一个问题。
+ * 若服务端已有结构化问题，优先保留同字段问句；否则优先保留更具体的问句，
+ * 避免模型先用“你愿意说说吗”占位，再连续堆叠多个问题。
+ */
+function retainSingleQuestion(reply: string, analysis: ConversationAnalysis) {
+  const clauses = reply.match(/[^。！？!?；;，,\n]+[。！？!?；;，,\n]?/g) || [reply];
+  const questionIndices = clauses.map((clause, index) => isQuestionClause(clause) ? index : -1).filter((index) => index >= 0);
+  if (questionIndices.length <= 1) return reply;
+
+  const expectedField = analysis.next_question ? questionField(analysis.next_question) : null;
+  const matchingIndices = expectedField
+    ? questionIndices.filter((index) => questionField(clauses[index]) === expectedField)
+    : [];
+  const candidates = matchingIndices.length ? matchingIndices : questionIndices;
+  const score = (index: number) => {
+    const clause = clauses[index].trim();
+    const genericPenalty = /你愿意|你想不想|可以吗|好吗|行吗|方便吗|要不要/.test(clause) ? 30 : 0;
+    return Math.min(clause.length, 100) - genericPenalty;
+  };
+  const keepIndex = candidates.reduce((best, index) => score(index) > score(best) ? index : best, candidates[0]);
+  return clauses.filter((clause, index) => !questionIndices.includes(index) || index === keepIndex)
+    .join('').trim().replace(/[，,；;：:\s]+$/g, '');
+}
+
 function isUnwantedPushForListening(clause: string) {
   if (isQuestionClause(clause)) return true;
   if (/(?:不|别|不要|不用|不必|无需).{0,6}(?:建议|安排|方案|办法)/.test(clause)) return false;
@@ -295,6 +320,9 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
       if (preservedReply) reply = preservedReply;
       else return warmContinuationFor(analysis, duplicateField);
     }
+  }
+  if (analysis?.routing === 'AI_SUPPORT' && !analysis.no_more_questions) {
+    reply = retainSingleQuestion(reply, analysis);
   }
   if (analysis && !analysis.show_booking_button && analysis.user_intent !== 'WANTS_HUMAN' && /真人|导师|预约|人工|分配/.test(reply)) {
     // A declined user may naturally say “不预约也可以继续聊”. Do not replace

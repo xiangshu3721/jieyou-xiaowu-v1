@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
 import { detectConversationControl } from './issue.js';
+import { modelGuidanceFor } from './model-guidance.js';
 
 describe('解忧小屋智能导诊规则', () => {
   it('工作压力延伸到伴侣关系不自动拆成新 Issue，独立关系话题仍可切换', () => {
@@ -397,6 +398,14 @@ describe('解忧小屋智能导诊规则', () => {
     expect(isMedicationDecisionRequest('最近工作压力很大，能不能减一点任务？', medicationContext)).toBe(false);
     expect(analyzeConversation('能不能减一点？', '用户：最近工作压力很大。').routing).toBe('AI_SUPPORT');
     expect(analyzeConversation('我按医生说的吃药，最近睡得好一些。').routing).toBe('AI_SUPPORT');
+  });
+
+  it('D8-T09：结构化 next_question 为空时，用户明确邀请仍允许一个自然开放问题', () => {
+    const analysis = analyzeConversation('你倒是问啊');
+    expect(analysis.user_intent).toBe('WANTS_CLARITY');
+    expect(analysis.no_more_questions).toBe(false);
+    const guidance = modelGuidanceFor({ ...analysis, next_question: null, ask_question: false });
+    expect(guidance).toMatchObject({ open_question_allowed: true, next_question: null });
   });
 
   it('普通交流允许开放探索，只有明确边界才禁止提问', () => {

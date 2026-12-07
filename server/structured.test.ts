@@ -235,6 +235,21 @@ describe('结构化 AI 输出校验', () => {
     expect(onlyDuplicate).toMatch(/不重复问|记住/);
   });
 
+  it('D8-T36：普通回复最多保留一个问题，并优先结构化缺口对应的问句', () => {
+    const base = analyzeConversation('最近工作压力很大，我想把眼前的事理清楚。');
+    const analysis = { ...base, next_question: '这种状态持续多久了？', ask_question: true, no_more_questions: false };
+    const raw = '这件事确实不容易。你愿意多说说吗？这种状态持续多久了？你试过哪些办法？';
+    const normalized = normalizeUserReply(raw, analysis);
+    expect(normalized).toContain('这种状态持续多久了？');
+    expect(normalized).not.toContain('你愿意多说说吗');
+    expect(normalized).not.toContain('你试过哪些办法');
+    expect((normalized.match(/[？?]/g) || []).length).toBe(1);
+
+    const open = { ...base, next_question: null, ask_question: false, no_more_questions: false };
+    const openReply = normalizeUserReply('你愿意说说吗？这件事里，哪一部分最让你想先弄清？', open);
+    expect(openReply).toBe('这件事里，哪一部分最让你想先弄清？');
+  });
+
   it('Fallback 保留安全澄清和危机指引例外', () => {
     expect(fallbackReply(analyzeConversation('我现在正准备伤害自己'))).toBe(emergencyReply);
     expect(fallbackReply(analyzeConversation('我不想活了'))).toBe(safetyClarificationReply);
