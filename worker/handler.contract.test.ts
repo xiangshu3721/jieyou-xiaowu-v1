@@ -2094,4 +2094,30 @@ describe('worker handler API 契约', () => {
     expect(shadowBody.analysis.current_job.current_job).toBe('UNDETERMINED');
     expect(fetchMock).toHaveBeenCalledTimes(0);
   });
+  it('D9-S4 Q06：显式未来视角请求把方法提示传给模型，但不暴露给客户端', async () => {
+    let systemPrompt = '';
+    fetchMock.mockImplementationOnce(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ content?: string }> };
+      systemPrompt = payload.messages?.[0]?.content || '';
+      return deepSeekResponse('如果三年后的你回看今天，你觉得那时的自己可能会怎样理解现在？');
+    });
+    const issueId = 'issue-q06-future-view';
+    const response = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: [], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [{ role: 'user', content: '如果三年后回头看今天，你会怎么看？', issueId }],
+    }), baseEnv);
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      primary_response_strategy: 'REFRAME',
+      no_more_questions: false,
+    });
+    expect(systemPrompt).toContain('"selected_method_hint":"MM_05_Q06_FUTURE_VIEW"');
+    expect(body).not.toHaveProperty('selected_method_hint');
+    expect(body.reply).toContain('三年后的你');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
 });
