@@ -973,12 +973,12 @@ export function selectDialogueStrategy(input: {
 }
 
 function explicitlyRequestsAssessment(text: string): boolean {
-  if (/(?:不想|不要|不愿意|拒绝|别做).{0,8}(?:测评|量表|测试)/.test(text)) return false;
+  if (/(?:不想|不要|不愿意|拒绝|别做|不做|先不|暂时不|目前不|现在不).{0,8}(?:测评|量表|测试)/.test(text)) return false;
   return /(?:想|希望|愿意|可以|帮我).{0,8}(?:测评|量表|测试)|(?:做|进行|完成).{0,4}(?:测评|量表|测试)/.test(text);
 }
 
 function chooseAssessment(text: string, topics: TopicCode[], complexity: Complexity, userGoal: string | null): AssessmentRecommendation {
-  if (/不想测评|不想做测评|不想做测试|不要测评|不想答题/.test(text)) return { needed: false, recommended_tool: null, reason: '用户明确拒绝测评，不强制进入测评。' };
+  if (/(?:不想|不要|不愿意|拒绝|别做|不做|先不|暂时不|目前不|现在不).{0,8}(?:测评|量表|测试)|不想答题/.test(text)) return { needed: false, recommended_tool: null, reason: '用户明确拒绝测评，不强制进入测评。' };
   // A user who explicitly requests an assessment for an intimacy concern should receive the relevant tool, not an unrelated generic emotion test.
   if (topics.includes('INTIMACY') && explicitlyRequestsAssessment(text)) return { needed: true, recommended_tool: '成人依恋关系测评', reason: '用户主动请求通过测评辅助了解亲密关系；测评不是诊断。' };
   if (/测评|量表|测试/.test(text) && /想|希望|可以|做/.test(text)) return { needed: true, recommended_tool: '情绪健康测试', reason: '用户主动希望用结构化工具辅助了解当前状态。' };
