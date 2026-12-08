@@ -137,3 +137,16 @@
 4. 历史要求测评、现在改口继续聊，不沿用旧测评目标。
 
 本次是代码与 Mock 回归层面的改变；除非获得真实候选版本多轮模型回复和导师审查证据，不可宣称用户体验已经实测通过。
+
+
+## 十、D10-S3｜纠正后同轮追问：服务端硬边界（2026-12-08）
+
+**核验发现的缺口**：已有代码能把常见纠正表达识别为 `VENTING`，并把 `primary_response_strategy` 设为 `MIRROR`；但 `hardNoQuestionBoundary` 没有覆盖普通纠正。结果是 `ask_question=false`，却仍可能出现 `no_more_questions=false` 和纠正专用 `next_question`。与此同时 `ai/conversation-rules.md` 与 `ai/system-prompt.md` 允许在未拒绝探索时继续问开放问题。旧真实模型实验 MM-03 曾出现“承认纠正后又追问”，与该规则冲突相吻合。
+
+**最小修复**：
+- `server/rules.ts`：仅当本轮命中纠正表达且意图为 `VENTING` / `WANTS_COMFORT`（没有同轮明确请求继续分析/提问/求助）时，设为 `unrequestedCorrection`；将 `next_question` 置空并令 `no_more_questions=true`。显式澄清/行动请求仍保留探索入口；安全路径不变。
+- `ai/system-prompt.md`、`ai/conversation-rules.md`：统一为“先承认并按新事实回应，本轮留白；下一轮用户继续或明确请求后恢复探索”的规则，消除 Prompt 与服务端边界冲突。
+- `server/rules.test.ts`：新增未请求探索时的硬边界断言，并覆盖同轮明确请求继续理清时仍开放。
+- `server/structured.test.ts`：验证模型即使追加了问题，`normalizeUserReply` 也会按 `no_more_questions` 移除问题句，同时保留有用的纠正回应。
+
+**验收边界**：以上是确定性规则与回复归一化回归；仍需 GitHub Quality Gate。不能据此声称真实 DeepSeek 多轮行为已经通过；需要后续候选版真实模型多轮和导师盲评验证。未部署、未合并、未改生产。
