@@ -979,6 +979,8 @@ function explicitlyRequestsAssessment(text: string): boolean {
 
 function chooseAssessment(text: string, topics: TopicCode[], complexity: Complexity, userGoal: string | null): AssessmentRecommendation {
   if (/不想测评|不想做测评|不想做测试|不要测评|不想答题/.test(text)) return { needed: false, recommended_tool: null, reason: '用户明确拒绝测评，不强制进入测评。' };
+  // A user who explicitly requests an assessment for an intimacy concern should receive the relevant tool, not an unrelated generic emotion test.
+  if (topics.includes('INTIMACY') && explicitlyRequestsAssessment(text)) return { needed: true, recommended_tool: '成人依恋关系测评', reason: '用户主动请求通过测评辅助了解亲密关系；测评不是诊断。' };
   if (/测评|量表|测试/.test(text) && /想|希望|可以|做/.test(text)) return { needed: true, recommended_tool: '情绪健康测试', reason: '用户主动希望用结构化工具辅助了解当前状态。' };
   if (topics.includes('INTIMACY') && /每次|总是|几段关系|被抛弃|被抛下|不回消息|靠近|疏离|重复|关系模式|总担心/.test(text)) return { needed: true, recommended_tool: '成人依恋关系测评', reason: '亲密关系中的重复靠近/担心模式，测评可作为自我理解和真人导诊参考。' };
   if (topics.includes('CAREER') && /方向|偏好|动力|转行|职业选择|不知道做什么/.test(text)) return { needed: true, recommended_tool: '职业六芒星', reason: '职业方向或动力冲突较模糊，结构化工具可能比继续追问更容易帮助用户表达。' };
@@ -1234,7 +1236,9 @@ export function analyzeConversation(latestText: string, contextText = '', option
     && !explicitAssessmentRequest
     && (['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
       || isOptionComparisonRequest(text)
-      || isExplicitPerspectiveRequest(text));
+      || isExplicitPerspectiveRequest(text)
+      // D10: recurring relationship language alone never overrides the user's wish to talk or understand.
+      || assessmentCandidate.recommended_tool === '成人依恋关系测评');
   const assessment = handoffReady || suppressAutomaticAssessment
     ? { needed: false, recommended_tool: null, reason: null }
     : assessmentCandidate;
