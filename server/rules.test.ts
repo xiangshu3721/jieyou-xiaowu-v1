@@ -783,6 +783,18 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analysis.next_question).toBeTruthy();
   });
 
+  it('JTBD-02B D5d：常见口语纠正表达也触发本轮留白', () => {
+    for (const text of [
+      '你把我的意思理解偏了，我说的是伴侣沟通。',
+      '不是，我的意思是我不介意加班，我介意的是临时改优先级。',
+      '我想表达的是，我不是怕困难，我是不想再被临时安排。',
+    ]) {
+      const analysis = analyzeConversation(text, '用户：我最近总觉得工作不顺。', { userTurnCount: 4 });
+      expect(analysis.user_intent).toBe('VENTING');
+      expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+    }
+  });
+
   it('JTBD-02B D6：讨论专业支持时不应追问事实，应说明专业边界', () => {
     const ctx = '用户：我最近心情很低落\nAI：听起来不容易\n用户：持续好几个月了';
     const analysis = analyzeConversation('我这种情况是不是需要心理咨询', ctx, { userTurnCount: 3 });
