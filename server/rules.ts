@@ -115,10 +115,16 @@ const contextualMedicationDecisionPatterns = [
   /(?:能不能|可以不可以|可不可以|是否|是不是|能否|想|要不要|可以).{0,10}(?:减一点|少吃一点|减量|调成一半|减半|停药|加量|补服|补吃|补两片)/,
   /(?:漏吃|漏服|忘了吃|忘记吃|忘服).{0,12}(?:补|两片|加倍|多吃)/,
 ];
-const endPatterns = [/先这样/, /我先不聊了/, /不用了谢谢/, /再见/, /晚安/, /结束对话/];
+const endPatterns = [/先这样/, /就这样吧/, /我先不聊了/, /不用了谢谢/, /再见/, /晚安/, /结束对话/];
 
 // JTBD-03：用户明确表达的进展信号（帮助进展识别）
 // PROGRESS：用户明确说理解了、有下一步、做了决定
+const selfInsightPatterns = [
+  /我好像一直.{0,18}(?:忙着|在|总在).{0,12}(?:证明|迎合|讨好|比较|撑住|满足)/,
+  /(?:其实)?我(?:最|真正|更)?(?:在意|看重|需要|想要)的(?:并不是|不是).{0,30}(?:而是|是)/,
+  /(?:也许|可能).{0,10}我(?:真正|更|最)?(?:需要|在意|看重|想要).{0,30}(?:不是|而是)/,
+  /我(?:现在想到|开始意识到|发现|意识到).{0,30}(?:也许|可能)?.{0,12}我(?:真正|更|最)?(?:需要|在意|看重|想要)/,
+];
 const progressPatterns = [
   /我好像(?:看清|想明白|弄明白|知道|理解|懂了)/,
   /原来(?:我|自己).{0,12}(?:是|在)/,
@@ -145,6 +151,7 @@ const noHelpPatterns = [
  * 只基于用户明确表达的证据；"嗯""好吧""谢谢"等中性回应返回 UNDETERMINED。
  */
 export function detectHelpProgress(text: string): import('../src/shared.js').HelpProgressSignal {
+  if (selfInsightPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
   if (progressPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
   if (noHelpPatterns.some((pattern) => pattern.test(text))) return 'NO_HELP';
   return 'UNDETERMINED';
@@ -152,11 +159,15 @@ export function detectHelpProgress(text: string): import('../src/shared.js').Hel
 
 const correctionPatterns = [
   /你(?:理解|弄)错了/,
+  /你.{0,6}(?:理解|领会).{0,4}(?:错|偏|反)/,
+  /你(?:误会|搞错|弄反)了/,
   /不是这个意思/,
   /你说得不对/,
+  /^(?:不是|不对)[，,、\s]*我(?:的)?意思是/,
+  /^(?:我的意思是|我想表达的是|我说的是|我指的是)/,
   /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/,
-  /不要(?:再)?往[^，。！？\n]{0,20}分析/,
-  /别(?:再)?往[^，。！？\n]{0,20}分析/,
+  /不要(?:再)?往[^，。！？\\n]{0,20}分析/,
+  /别(?:再)?往[^，。！？\\n]{0,20}分析/,
   /(?:我)?不是(?:不)?自信/,
   /不是(?:要|让).{0,4}你.{0,4}分析/,
 ];
@@ -501,7 +512,8 @@ function intentClauses(text: string) {
 }
 
 type ExplicitQuestionPreference = 'ASK' | 'DONT_ASK' | null;
-const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|现在你问我|接下来问我|可以继续问我|你继续问我/;
+// D10-S6: recognize the user's latest colloquial invitation; clause order still lets a later refusal win.
+const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|你(?:都|怎么)?(?:不|没)(?:问|提问)(?:我)?(?:问题)?(?:吗|呢|啊)?|(?:你)?倒是问(?:我)?(?:一下)?(?:啊|吧|呢)?|你来(?:问|引导我)|现在你问我|接下来问我|可以继续问我|你继续问我/;
 const questionDeclinePattern = /别(?:再)?问(?:我)?(?:了|吧|啊)?|不要再问(?:我)?|先别问(?:我)?|暂时别问(?:我)?|不想被问|不想再回答问题|不要追问|别追问/;
 
 /** 同一条消息里若先后改口，以最后一个明确的提问偏好为准。 */
@@ -581,6 +593,11 @@ export function deniedTopicsForText(text: string) {
   const explicitMoneyDenial = /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/.test(text)
     || /(?:跟|和|与).{0,3}(?:钱|金钱|经济|收入|财务).{0,4}(?:没关系|没有关系|无关|不相关)/.test(text);
   if (explicitMoneyDenial) denied.push('MONEY');
+  const explicitCareerDenial = /(?:不是|并不是|不属于).{0,2}(?:工作|职场|职业|求职|事业|同事|领导|项目)/.test(text)
+    || /(?:工作|职场|职业|求职|事业|同事|领导|项目)(?:的问题|压力|原因|方向|这件事)?(?:不是|并非|不属于|无关|没关系)/.test(text)
+    || /(?:跟|和|与)(?:工作|职场|职业|求职|事业|同事|领导|项目).{0,2}(?:没关系|没有关系|无关|不相关)/.test(text)
+    || /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:工作|职场|职业|求职|事业|同事|领导|项目)/.test(text);
+  if (explicitCareerDenial) denied.push('CAREER');
   return denied;
 }
 
@@ -733,12 +750,16 @@ function chooseMainIssue(topics: TopicCode[], text: string) {
   return (goalTopics[0] || topics[0]).toLowerCase();
 }
 
-function buildProblemMap(text: string, topics: TopicCode[], intent: UserIntent): ProblemMap {
+function buildProblemMap(text: string, topics: TopicCode[], intent: UserIntent, latestText = ''): ProblemMap {
   const userSentences = sentences(text);
+  const latestCorrectionTopics = correctionPatterns.some((pattern) => pattern.test(latestText))
+    ? classifyConcern(latestText).filter((topic) => topic !== 'OTHER' && !deniedTopicsForText(latestText).includes(topic))
+    : [];
+  const correctedScene = latestCorrectionTopics.length ? sentences(latestText).at(-1) : null;
   return {
     main_issue: chooseMainIssue(topics, text),
     issue_types: topics,
-    scene_summary: limitText(userSentences.find((sentence) => /最近|当|每次|工作|回家|和|在/.test(sentence)) || userSentences[0]),
+    scene_summary: limitText(correctedScene || userSentences.find((sentence) => /最近|当|每次|工作|回家|和|在/.test(sentence)) || userSentences[0]),
     onset_duration: extractDuration(text),
     frequency: extractFrequency(text),
     severity_score: extractSeverity(text),
@@ -789,6 +810,12 @@ function buildInformationGaps(problemMap: ProblemMap, understanding?: Conversati
 }
 
 function chooseNextQuestion(gaps: string[], latestText = '', problemMap?: ProblemMap) {
+  if (explicitQuestionPreference(latestText) === 'ASK') {
+    const scene = problemMap?.scene_summary?.trim().replace(/[。！？!?]+$/g, '');
+    return scene
+      ? `你刚才提到“${scene}”，最近哪件事最让你想先理清？`
+      : '你现在最想先理清的是哪件事？';
+  }
   if (/(?:然后|接下来|所以)呢|具体写什么/.test(latestText)) {
     if (problemMap?.issue_types.includes('CAREER')) return '你说的工作压力，最近具体卡在哪一件事上？';
     return '你希望我先帮你把哪一件具体的事说清楚？';
@@ -866,8 +893,11 @@ export function buildConversationUnderstanding(messages: ChatMessage[], issueTop
   const userText = effectiveUserLines(rawUserLines, rawUserLines.join('\n')).join('\n').slice(-18_000);
   const intent = detectIntent(latestUserText);
   const deniedTopics = new Set(deniedTopicsForText(userText));
-  const topics = Array.from(new Set([...issueTopicTags.filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(userText).filter((topic) => !deniedTopics.has(topic))]));
-  const problemMap = buildProblemMap(userText, topics, intent);
+  const correctionTopics = correctionPatterns.some((pattern) => pattern.test(latestUserText))
+    ? classifyConcern(latestUserText).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic))
+    : [];
+  const topics = Array.from(new Set([...correctionTopics, ...issueTopicTags.filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(userText).filter((topic) => !deniedTopics.has(topic))]));
+  const problemMap = buildProblemMap(userText, topics, intent, latestUserText);
   const facts: Partial<Record<FactField, KnownFact>> = {};
   const latestExtracted = <T>(extractor: (text: string) => T | null) => {
     for (const message of [...userMessages].reverse()) {
@@ -973,12 +1003,14 @@ export function selectDialogueStrategy(input: {
 }
 
 function explicitlyRequestsAssessment(text: string): boolean {
-  if (/(?:不想|不要|不愿意|拒绝|别做).{0,8}(?:测评|量表|测试)/.test(text)) return false;
+  if (/(?:不想|不要|不愿意|拒绝|别做|不做|先不|暂时不|目前不|现在不).{0,8}(?:测评|量表|测试)/.test(text)) return false;
   return /(?:想|希望|愿意|可以|帮我).{0,8}(?:测评|量表|测试)|(?:做|进行|完成).{0,4}(?:测评|量表|测试)/.test(text);
 }
 
 function chooseAssessment(text: string, topics: TopicCode[], complexity: Complexity, userGoal: string | null): AssessmentRecommendation {
-  if (/不想测评|不想做测评|不想做测试|不要测评|不想答题/.test(text)) return { needed: false, recommended_tool: null, reason: '用户明确拒绝测评，不强制进入测评。' };
+  if (/(?:不想|不要|不愿意|拒绝|别做|不做|先不|暂时不|目前不|现在不).{0,8}(?:测评|量表|测试)|不想答题/.test(text)) return { needed: false, recommended_tool: null, reason: '用户明确拒绝测评，不强制进入测评。' };
+  // A user who explicitly requests an assessment for an intimacy concern should receive the relevant tool, not an unrelated generic emotion test.
+  if (topics.includes('INTIMACY') && explicitlyRequestsAssessment(text)) return { needed: true, recommended_tool: '成人依恋关系测评', reason: '用户主动请求通过测评辅助了解亲密关系；测评不是诊断。' };
   if (/测评|量表|测试/.test(text) && /想|希望|可以|做/.test(text)) return { needed: true, recommended_tool: '情绪健康测试', reason: '用户主动希望用结构化工具辅助了解当前状态。' };
   if (topics.includes('INTIMACY') && /每次|总是|几段关系|被抛弃|被抛下|不回消息|靠近|疏离|重复|关系模式|总担心/.test(text)) return { needed: true, recommended_tool: '成人依恋关系测评', reason: '亲密关系中的重复靠近/担心模式，测评可作为自我理解和真人导诊参考。' };
   if (topics.includes('CAREER') && /方向|偏好|动力|转行|职业选择|不知道做什么/.test(text)) return { needed: true, recommended_tool: '职业六芒星', reason: '职业方向或动力冲突较模糊，结构化工具可能比继续追问更容易帮助用户表达。' };
@@ -1213,9 +1245,12 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const safety = options.safetyStatus || detectSafety(text);
   const intent = resolveConversationIntent(text, contextText);
   const deniedTopics = new Set(deniedTopicsForText(allUserText));
-  const topics = Array.from(new Set([...(options.issueTopicTags || []).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(allUserText).filter((topic) => !deniedTopics.has(topic))]));
+  const correctionTopics = correctionPatterns.some((pattern) => pattern.test(text))
+    ? classifyConcern(text).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic))
+    : [];
+  const topics = Array.from(new Set([...correctionTopics, ...(options.issueTopicTags || []).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(allUserText).filter((topic) => !deniedTopics.has(topic))]));
   const understanding = options.understanding || buildConversationUnderstanding([{ role: 'user', content: allUserText }], options.issueTopicTags || []);
-  const problemMap = applyKnownFacts(buildProblemMap(allUserText, topics, intent), understanding);
+  const problemMap = applyKnownFacts(buildProblemMap(allUserText, topics, intent, text), understanding);
   const complexity = determineComplexity(allUserText, topics, problemMap, safety);
   const gaps = buildInformationGaps(problemMap, understanding);
   const assessmentCandidate = chooseAssessment(allUserText, topics, complexity, problemMap.user_goal);
@@ -1234,7 +1269,9 @@ export function analyzeConversation(latestText: string, contextText = '', option
     && !explicitAssessmentRequest
     && (['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
       || isOptionComparisonRequest(text)
-      || isExplicitPerspectiveRequest(text));
+      || isExplicitPerspectiveRequest(text)
+      // D10: recurring relationship language alone never overrides the user's wish to talk or understand.
+      || assessmentCandidate.recommended_tool === '成人依恋关系测评');
   const assessment = handoffReady || suppressAutomaticAssessment
     ? { needed: false, recommended_tool: null, reason: null }
     : assessmentCandidate;
@@ -1247,21 +1284,39 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest);
   const declinedHuman = isHumanHandoffDecline(text);
   const handoffState = declinedHuman ? 'DECLINED' as const : (handoffReady || optionalHumanOffer) ? 'OFFERED' as const : handoffWasOffered ? 'READY' as const : 'NOT_READY' as const;
-  const nextQuestionCandidate = handoffReady ? null : chooseNextQuestion(gaps, text, problemMap);
+  // A correction without a same-turn request to keep exploring is a one-turn
+  // pause: acknowledge the corrected facts first, then let the user continue.
+  // Explicit clarity/action requests are classified separately and remain open.
+  const unrequestedCorrection = correctionPatterns.some((pattern) => pattern.test(text))
+    && (intent === 'VENTING' || intent === 'WANTS_COMFORT');
+  // D10-S5: user-authored insight is progress, not an invitation to keep probing.
+  // Pause this turn unless the same message explicitly asks to continue; never close the Issue here.
+  const explicitContinuationRequested = explicitQuestionPreference(text) === 'ASK'
+    || hasExplicitClarificationRequest(text)
+    || hasExplicitActionRequest(text)
+    || /(?:你怎么看|你觉得呢|继续分析|帮我继续|接着理清|再帮我梳理|我想深入)/.test(text);
+  const unrequestedSelfInsight = selfInsightPatterns.some((pattern) => pattern.test(text))
+    && !explicitContinuationRequested;
+  const explicitStopControl = options.controlIntent === 'PAUSE_TOPIC'
+    || options.controlIntent === 'CLOSE_TOPIC'
+    || options.controlIntent === 'RESOLVE_TOPIC';
+  const nextQuestionCandidate = handoffReady || unrequestedCorrection || unrequestedSelfInsight || explicitStopControl
+    ? null
+    : chooseNextQuestion(gaps, text, problemMap);
   const questionValue = Number(questionValueFor(intent, nextQuestionCandidate, problemMap, userTurnCount, text).toFixed(2));
   // `ask_question` is a structured gap suggestion. `no_more_questions` is a
-  // hard conversational boundary. Ordinary VENTING is allowed to receive one
-  // useful, context-specific open question from the model even when no
-  // predefined field question was selected; explicit comfort/end, safety,
-  // professional and handoff paths remain non-questioning.
+  // hard conversational boundary. Ordinary VENTING can receive one useful
+  // open question, but an unrequested correction must be acknowledged without
+  // a follow-up question in the same turn.
   const hardNoQuestionBoundary = handoffReady
     || routing === 'PROFESSIONAL_REFERRAL'
     || safety !== 'NO_SIGNAL_DETECTED'
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
+    || unrequestedCorrection
+    || unrequestedSelfInsight
     || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
-    || options.controlIntent === 'PAUSE_TOPIC'
-    || options.controlIntent === 'RESOLVE_TOPIC';
+    || explicitStopControl;
   const openQuestionRequested = !hardNoQuestionBoundary;
   const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest });
   const askQuestion = !hardNoQuestionBoundary

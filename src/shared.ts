@@ -306,7 +306,8 @@ export interface ConversationAnalysis {
 
   /**
    * JTBD-03：基于用户最新表达的帮助进展信号。
-   * 可选字段，向后兼容。默认不改变现有行为，仅在分析输出中附带。
+   * 自我觉察信号可在用户未明确邀请继续时阻止本轮追加追问，但不关闭 Issue；
+   * 明确继续分析/求助的请求仍优先。
    */
   help_progress?: HelpProgressSignal;
 
