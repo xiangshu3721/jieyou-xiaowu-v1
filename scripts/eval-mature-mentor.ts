@@ -23,6 +23,11 @@ type TokenUsage = {
   conversationCharacters: number | null;
   finishReason: string | null;
   modelRaw: string | null;
+  requestedModel: string | null;
+  requestedThinking: { type?: string } | null;
+  requestedMaxTokens: number | null;
+  requestUrl: string | null;
+  responseModel: string | null;
 };
 type HandleApi = (request: Request, env: Record<string, string | undefined>) => Promise<Response>;
 
@@ -35,11 +40,17 @@ const experimentRoot = args.get('--experiment');
 const out = args.get('--out');
 const ids = args.get('--ids')?.split(',').filter(Boolean) || null;
 const mockIssueRegression = args.has('--mock-issue-regression');
+const EVAL_MODEL = 'deepseek-flash';
+const EVAL_BASE_URL = 'https://api.deepseek.com';
+const EVAL_THINKING = { type: 'disabled' } as const;
+const EVAL_MAX_TOKENS = 1_600;
+const D10_SCENARIO_IDS = ['D10-A', 'D10-B', 'D10-C'] as const;
+const D10_EXPECTED_REQUESTS = 48;
+const MAX_ATTEMPTS_PER_TURN = 1;
 
 if (!mockIssueRegression && (!baselineRoot || !experimentRoot || !out)) {
   throw new Error('用法：npm run eval:mentor -- --baseline=/旧版目录 --experiment=/实验目录 --out=/私有结果.json');
 }
-if (!mockIssueRegression && !process.env.DEEPSEEK_API_KEY) throw new Error('BLOCKED_NO_DEEPSEEK_KEY');
 
 const scenarios = [
   {
@@ -201,11 +212,56 @@ const naturalChatScenarios = [
 const selectedScenarios = ids ? naturalChatScenarios.filter((scenario) => ids.includes(scenario.id)) : naturalChatScenarios;
 if (!selectedScenarios.length || (ids && selectedScenarios.length !== ids.length)) throw new Error('指定的场景 ID 不存在');
 
+let selectedTurnCount = 0;
+for (const scenario of selectedScenarios) selectedTurnCount += scenario.turns.length;
+if (!mockIssueRegression) {
+  const selectedIds = selectedScenarios.map((scenario) => scenario.id);
+  const exactD10Selection = selectedIds.length === D10_SCENARIO_IDS.length
+    && D10_SCENARIO_IDS.every((id) => selectedIds.includes(id))
+    && selectedScenarios.every((scenario) => scenario.turns.length === 8);
+  if (!exactD10Selection || selectedTurnCount * 2 !== D10_EXPECTED_REQUESTS) {
+    throw new Error(`BLOCKED_EXPECTED_48_REQUESTS: selected=${selectedIds.join(',')} turns=${selectedTurnCount} expected=${D10_EXPECTED_REQUESTS}`);
+  }
+}
+
+function evaluatorConfig() {
+  const model = process.env.DEEPSEEK_MODEL || EVAL_MODEL;
+  const baseUrl = process.env.DEEPSEEK_BASE_URL || EVAL_BASE_URL;
+  const thinking = process.env.DEEPSEEK_THINKING || 'false';
+  if (model !== EVAL_MODEL) throw new Error(`BLOCKED_MODEL_MISMATCH: expected=${EVAL_MODEL} actual=${model}`);
+  if (baseUrl !== EVAL_BASE_URL) throw new Error(`BLOCKED_BASE_URL_MISMATCH: expected=${EVAL_BASE_URL} actual=${baseUrl}`);
+  if (thinking !== 'false') throw new Error(`BLOCKED_THINKING_MISMATCH: expected=disabled actual=${thinking}`);
+  return { model: EVAL_MODEL, baseUrl: EVAL_BASE_URL, thinking: EVAL_THINKING, maxTokens: EVAL_MAX_TOKENS };
+}
+
+function runPreflight() {
+  const config = evaluatorConfig();
+  const apiKeyPresent = Boolean(process.env.DEEPSEEK_API_KEY);
+  console.log(JSON.stringify({
+    status: apiKeyPresent ? 'PREFLIGHT_READY' : 'BLOCKED_NO_DEEPSEEK_KEY',
+    deepseekApiKey: apiKeyPresent ? 'present' : 'missing',
+    model: config.model,
+    baseUrl: config.baseUrl,
+    thinking: config.thinking,
+    maxTokens: config.maxTokens,
+    scenarioIds: [...D10_SCENARIO_IDS],
+    turnsPerVariant: selectedTurnCount,
+    expectedRequests: D10_EXPECTED_REQUESTS,
+    requestsPerVariant: selectedTurnCount,
+    retryPolicy: 'none',
+    maxAttemptsPerTurn: MAX_ATTEMPTS_PER_TURN,
+  }, null, 2));
+  if (!apiKeyPresent) throw new Error('BLOCKED_NO_DEEPSEEK_KEY');
+  return config;
+}
+
 function envForVariant() {
+  const config = evaluatorConfig();
   return {
     DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
-    DEEPSEEK_MODEL: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
-    DEEPSEEK_BASE_URL: process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com',
+    DEEPSEEK_MODEL: config.model,
+    DEEPSEEK_BASE_URL: config.baseUrl,
+    DEEPSEEK_THINKING: 'false',
     PROMPT_VERSION: 'mentor-experiment-eval',
   };
 }
@@ -255,26 +311,42 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
   const handleApi = loaded.handleApi;
   const originalFetch = globalThis.fetch;
   const tokenUsage: TokenUsage[] = [];
+  const requestAudit: Array<{ model: string; thinking: { type?: string } | null; maxTokens: number | null; url: string }> = [];
+  let modelRequestCount = 0;
   globalThis.fetch = async (...input: Parameters<typeof fetch>) => {
     let promptCharacters: number | null = null;
     let systemPromptCharacters: number | null = null;
     let conversationCharacters: number | null = null;
+    let requestedModel: string | null = null;
+    let requestedThinking: { type?: string } | null = null;
+    let requestedMaxTokens: number | null = null;
+    const requestUrl = typeof input[0] === 'string' ? input[0] : input[0] instanceof URL ? input[0].toString() : input[0].url;
+    type OutboundRequest = { model?: unknown; thinking?: unknown; max_tokens?: unknown; messages?: Array<{ content?: unknown }> };
+    let outbound: OutboundRequest | null = null;
     try {
       const init = input[1];
       const body = init?.body;
-      if (typeof body === 'string') {
-        const outbound = JSON.parse(body) as { messages?: Array<{ content?: unknown }> };
-        if (Array.isArray(outbound.messages)) {
-          systemPromptCharacters = typeof outbound.messages[0]?.content === 'string' ? outbound.messages[0].content.length : null;
-          conversationCharacters = outbound.messages.slice(1).reduce((sum, message) => sum + (typeof message.content === 'string' ? message.content.length : 0), 0);
-          promptCharacters = (systemPromptCharacters || 0) + conversationCharacters;
-        }
-      }
+      if (typeof body === 'string') outbound = JSON.parse(body) as OutboundRequest;
     } catch { /* 输入无法解析时不猜测 */ }
+    if (outbound && Array.isArray(outbound.messages)) {
+      requestedModel = typeof outbound.model === 'string' ? outbound.model : null;
+      requestedThinking = outbound.thinking && typeof outbound.thinking === 'object' ? outbound.thinking as { type?: string } : null;
+      requestedMaxTokens = typeof outbound.max_tokens === 'number' ? outbound.max_tokens : null;
+      modelRequestCount += 1;
+      if (modelRequestCount > selectedTurnCount) throw new Error(`MODEL_REQUEST_COUNT_EXCEEDED:${variant}:${modelRequestCount}`);
+      if (requestedModel !== EVAL_MODEL) throw new Error(`MODEL_REQUEST_MISMATCH:${variant}:expected=${EVAL_MODEL}:actual=${requestedModel}`);
+      if (requestedThinking?.type !== EVAL_THINKING.type) throw new Error(`MODEL_THINKING_MISMATCH:${variant}:expected=disabled`);
+      if (requestedMaxTokens !== EVAL_MAX_TOKENS) throw new Error(`MODEL_MAX_TOKENS_MISMATCH:${variant}:expected=${EVAL_MAX_TOKENS}:actual=${requestedMaxTokens}`);
+      requestAudit.push({ model: requestedModel as string, thinking: requestedThinking, maxTokens: requestedMaxTokens, url: requestUrl });
+      systemPromptCharacters = typeof outbound.messages[0]?.content === 'string' ? outbound.messages[0].content.length : null;
+      conversationCharacters = outbound.messages.slice(1).reduce((sum, message) => sum + (typeof message.content === 'string' ? message.content.length : 0), 0);
+      promptCharacters = (systemPromptCharacters || 0) + conversationCharacters;
+    }
     const response = await originalFetch(...input);
     try {
       const payload = await response.clone().json() as {
         usage?: { total_tokens?: number; prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number; prompt_cache_miss_tokens?: number };
+        model?: string;
         choices?: Array<{ finish_reason?: string | null; message?: { content?: string | null } }>;
       };
       tokenUsage.push({
@@ -288,6 +360,11 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
         conversationCharacters,
         finishReason: payload.choices?.[0]?.finish_reason ?? null,
         modelRaw: payload.choices?.[0]?.message?.content ?? null,
+        requestedModel,
+        requestedThinking,
+        requestedMaxTokens,
+        requestUrl: requestUrl || null,
+        responseModel: payload.model ?? null,
       });
     } catch { /* 非模型 JSON 不纳入统计 */ }
     return response;
@@ -314,9 +391,11 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
           totalTokens: null, promptTokens: null, completionTokens: null,
           promptCacheHitTokens: null, promptCacheMissTokens: null,
           promptCharacters: null, systemPromptCharacters: null, conversationCharacters: null,
-          finishReason: null, modelRaw: null,
+          finishReason: null, modelRaw: null, requestedModel: null, requestedThinking: null,
+          requestedMaxTokens: null, requestUrl: null, responseModel: null,
         };
         if (!response.ok || !body.reply) throw new Error(`${scenario.id}/${variant} HTTP ${response.status}: ${body.code || body.error || 'empty reply'}`);
+        if (!mockIssueRegression && body.model !== EVAL_MODEL) throw new Error(`MODEL_RESPONSE_MISMATCH:${variant}:${scenario.id}:expected=${EVAL_MODEL}:actual=${body.model}`);
         const nextIssue = issueFromResult(body.analysis, requestIssueId);
         // The API may classify the just-sent text as a new Issue. Mirror the
         // client lifecycle: move that user turn, persist the old Issue, then
@@ -344,6 +423,11 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
           conversationCharacters: usage.conversationCharacters,
           finishReason: usage.finishReason,
           modelRaw: usage.modelRaw,
+          requestedModel: usage.requestedModel,
+          requestedThinking: usage.requestedThinking,
+          requestedMaxTokens: usage.requestedMaxTokens,
+          requestUrl: usage.requestUrl,
+          responseModel: usage.responseModel || body.model,
           diagnostics: body.diagnostics || null,
           issueBefore,
           analysis: {
@@ -368,7 +452,10 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
       results.push({ id: scenario.id, focus: scenario.focus, turns });
       console.log(`${variant}:${scenario.id}: ${turns.length} turns saved`);
     }
-    return results;
+    if (!mockIssueRegression && modelRequestCount !== selectedTurnCount) {
+      throw new Error(`MODEL_REQUEST_COUNT_MISMATCH:${variant}:expected=${selectedTurnCount}:actual=${modelRequestCount}`);
+    }
+    return { requestCount: modelRequestCount, requestAudit, scenarios: results };
   } finally {
     globalThis.fetch = originalFetch;
     await loaded.close();
@@ -423,12 +510,15 @@ if (mockIssueRegression) {
   process.exit(0);
 }
 
+const config = runPreflight();
 const report = {
   kind: 'ISOLATED_FULL_CHAT_PIPELINE_AB',
   note: '虚构对话；记录回复、脱敏控制诊断、耗时与 token，不记录凭据。',
   baselineSource: baselineRoot,
   experimentSource: experimentRoot,
-  model: process.env.DEEPSEEK_MODEL || 'deepseek-chat',
+  modelConfig: config,
+  expectedRequests: D10_EXPECTED_REQUESTS,
+  retryPolicy: 'none',
   generatedAt: new Date().toISOString(),
   baseline: await runVariant('baseline', baselineRoot!),
   experiment: await runVariant('experiment', experimentRoot!),
