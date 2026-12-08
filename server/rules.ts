@@ -512,7 +512,7 @@ function intentClauses(text: string) {
 }
 
 type ExplicitQuestionPreference = 'ASK' | 'DONT_ASK' | null;
-const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|现在你问我|接下来问我|可以继续问我|你继续问我/;
+const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|你(?:都|怎么)?(?:不|没)(?:问|提问)(?:我)?(?:问题)?(?:吗|呢|啊)?|(?:你)?倒是问(?:我)?(?:一下)?(?:啊|吧|呢)?|你来(?:问|引导我)|现在你问我|接下来问我|可以继续问我|你继续问我/;
 const questionDeclinePattern = /别(?:再)?问(?:我)?(?:了|吧|啊)?|不要再问(?:我)?|先别问(?:我)?|暂时别问(?:我)?|不想被问|不想再回答问题|不要追问|别追问/;
 
 /** 同一条消息里若先后改口，以最后一个明确的提问偏好为准。 */
@@ -809,6 +809,12 @@ function buildInformationGaps(problemMap: ProblemMap, understanding?: Conversati
 }
 
 function chooseNextQuestion(gaps: string[], latestText = '', problemMap?: ProblemMap) {
+  if (explicitQuestionPreference(latestText) === 'ASK') {
+    const scene = problemMap?.scene_summary?.trim().replace(/[。！？!?]+$/g, '');
+    return scene
+      ? `你刚才提到“${scene}”，最近哪件事最让你想先理清？`
+      : '你现在最想先理清的是哪件事？';
+  }
   if (/(?:然后|接下来|所以)呢|具体写什么/.test(latestText)) {
     if (problemMap?.issue_types.includes('CAREER')) return '你说的工作压力，最近具体卡在哪一件事上？';
     return '你希望我先帮你把哪一件具体的事说清楚？';
