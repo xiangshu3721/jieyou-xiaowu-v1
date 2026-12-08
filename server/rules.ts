@@ -115,10 +115,16 @@ const contextualMedicationDecisionPatterns = [
   /(?:能不能|可以不可以|可不可以|是否|是不是|能否|想|要不要|可以).{0,10}(?:减一点|少吃一点|减量|调成一半|减半|停药|加量|补服|补吃|补两片)/,
   /(?:漏吃|漏服|忘了吃|忘记吃|忘服).{0,12}(?:补|两片|加倍|多吃)/,
 ];
-const endPatterns = [/先这样/, /我先不聊了/, /不用了谢谢/, /再见/, /晚安/, /结束对话/];
+const endPatterns = [/先这样/, /就这样吧/, /我先不聊了/, /不用了谢谢/, /再见/, /晚安/, /结束对话/];
 
 // JTBD-03：用户明确表达的进展信号（帮助进展识别）
 // PROGRESS：用户明确说理解了、有下一步、做了决定
+const selfInsightPatterns = [
+  /我好像一直.{0,18}(?:忙着|在|总在).{0,12}(?:证明|迎合|讨好|比较|撑住|满足)/,
+  /(?:其实)?我(?:最|真正|更)?(?:在意|看重|需要|想要)的(?:并不是|不是).{0,30}(?:而是|是)/,
+  /(?:也许|可能).{0,10}我(?:真正|更|最)?(?:需要|在意|看重|想要).{0,30}(?:不是|而是)/,
+  /我(?:现在想到|开始意识到|发现|意识到).{0,30}(?:也许|可能)?.{0,12}我(?:真正|更|最)?(?:需要|在意|看重|想要)/,
+];
 const progressPatterns = [
   /我好像(?:看清|想明白|弄明白|知道|理解|懂了)/,
   /原来(?:我|自己).{0,12}(?:是|在)/,
@@ -145,6 +151,7 @@ const noHelpPatterns = [
  * 只基于用户明确表达的证据；"嗯""好吧""谢谢"等中性回应返回 UNDETERMINED。
  */
 export function detectHelpProgress(text: string): import('../src/shared.js').HelpProgressSignal {
+  if (selfInsightPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
   if (progressPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
   if (noHelpPatterns.some((pattern) => pattern.test(text))) return 'NO_HELP';
   return 'UNDETERMINED';
@@ -1275,7 +1282,18 @@ export function analyzeConversation(latestText: string, contextText = '', option
   // Explicit clarity/action requests are classified separately and remain open.
   const unrequestedCorrection = correctionPatterns.some((pattern) => pattern.test(text))
     && (intent === 'VENTING' || intent === 'WANTS_COMFORT');
-  const nextQuestionCandidate = handoffReady || unrequestedCorrection ? null : chooseNextQuestion(gaps, text, problemMap);
+  const explicitContinuationRequested = explicitQuestionPreference(text) === 'ASK'
+    || hasExplicitClarificationRequest(text)
+    || hasExplicitActionRequest(text)
+    || /(?:你怎么看|你觉得呢|继续分析|帮我继续|接着理清|再帮我梳理|我想深入)/.test(text);
+  const unrequestedSelfInsight = selfInsightPatterns.some((pattern) => pattern.test(text))
+    && !explicitContinuationRequested;
+  const explicitStopControl = options.controlIntent === 'PAUSE_TOPIC'
+    || options.controlIntent === 'CLOSE_TOPIC'
+    || options.controlIntent === 'RESOLVE_TOPIC';
+  const nextQuestionCandidate = handoffReady || unrequestedCorrection || unrequestedSelfInsight || explicitStopControl
+    ? null
+    : chooseNextQuestion(gaps, text, problemMap);
   const questionValue = Number(questionValueFor(intent, nextQuestionCandidate, problemMap, userTurnCount, text).toFixed(2));
   // `ask_question` is a structured gap suggestion. `no_more_questions` is a
   // hard conversational boundary. Ordinary VENTING can receive one useful
@@ -1287,9 +1305,9 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
     || unrequestedCorrection
+    || unrequestedSelfInsight
     || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
-    || options.controlIntent === 'PAUSE_TOPIC'
-    || options.controlIntent === 'RESOLVE_TOPIC';
+    || explicitStopControl;
   const openQuestionRequested = !hardNoQuestionBoundary;
   const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest });
   const askQuestion = !hardNoQuestionBoundary
