@@ -146,7 +146,7 @@
 **最小修复**：
 - `server/rules.ts`：仅当本轮命中纠正表达且意图为 `VENTING` / `WANTS_COMFORT`（没有同轮明确请求继续分析/提问/求助）时，设为 `unrequestedCorrection`；将 `next_question` 置空并令 `no_more_questions=true`。显式澄清/行动请求仍保留探索入口；安全路径不变。
 - `ai/system-prompt.md`、`ai/conversation-rules.md`：统一为“先承认并按新事实回应，本轮留白；下一轮用户继续或明确请求后恢复探索”的规则，消除 Prompt 与服务端边界冲突。
-- `server/rules.test.ts`：新增未请求探索时的硬边界断言，并覆盖同轮明确请求继续理清时仍开放。
+- `server/rules.test.ts`：新增未请求探索时的硬边界断言，并覆盖同轮明确请求继续理清时仍开放；补充“你把我的意思理解偏了”“不是，我的意思是”“我想表达的是”等自然口语纠正形式。
 - `server/structured.test.ts`：验证模型即使追加了问题，`normalizeUserReply` 也会按 `no_more_questions` 移除问题句，同时保留有用的纠正回应。
 
 **验收边界**：以上是确定性规则与回复归一化回归；仍需 GitHub Quality Gate。不能据此声称真实 DeepSeek 多轮行为已经通过；需要后续候选版真实模型多轮和导师盲评验证。未部署、未合并、未改生产。
