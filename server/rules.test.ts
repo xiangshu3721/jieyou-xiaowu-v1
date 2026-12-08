@@ -830,13 +830,20 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('我现在想到，也许我真正需要的不是再做十件事，而是允许自己认真面对最重要的一件。')).toBe('PROGRESS');
     });
 
-    it('未主动邀请继续探索的自我觉察，本轮接住并留白', () => {
-      const insight = analyzeConversation('我好像一直忙着证明自己没有失败。', '用户：产品、咨询、创业，我在三个方向之间摇摆。', {
-        userTurnCount: 5,
-        controlIntent: 'GENERAL_CHAT',
-      });
-      expect(insight.help_progress).toBe('PROGRESS');
-      expect(insight).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null, issue_status: 'ACTIVE' });
+    it('未主动邀请继续探索的三类自我觉察，本轮接住并留白但不结案', () => {
+      const examples = [
+        '我好像一直忙着证明自己没有失败。',
+        '其实我最看重的不是他多久回消息，是说好的事能不能被当回事。',
+        '我现在想到，也许我真正需要的不是再做十件事，而是允许自己认真面对最重要的一件。',
+      ];
+      for (const userText of examples) {
+        const insight = analyzeConversation(userText, '用户：最近有些事情让我反复纠结。', {
+          userTurnCount: 5,
+          controlIntent: 'GENERAL_CHAT',
+        });
+        expect(insight.help_progress).toBe('PROGRESS');
+        expect(insight).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null, issue_status: 'ACTIVE' });
+      }
     });
 
     it('用户在表达觉察的同一轮明确邀请继续分析时，不强制留白', () => {
