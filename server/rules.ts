@@ -585,6 +585,9 @@ export function deniedTopicsForText(text: string) {
   const explicitMoneyDenial = /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/.test(text)
     || /(?:跟|和|与).{0,3}(?:钱|金钱|经济|收入|财务).{0,4}(?:没关系|没有关系|无关|不相关)/.test(text);
   if (explicitMoneyDenial) denied.push('MONEY');
+  const explicitCareerDenial = /(?:不是|并不是|不属于|无关|没关系).{0,6}(?:工作|职场|职业|求职|事业|同事|领导|项目)|(?:工作|职场|职业|求职|事业|同事|领导|项目).{0,6}(?:不是|并非|无关|没关系)/.test(text)
+    || /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:工作|职场|职业|求职|事业|同事|领导|项目)/.test(text);
+  if (explicitCareerDenial) denied.push('CAREER');
   return denied;
 }
 
@@ -737,12 +740,16 @@ function chooseMainIssue(topics: TopicCode[], text: string) {
   return (goalTopics[0] || topics[0]).toLowerCase();
 }
 
-function buildProblemMap(text: string, topics: TopicCode[], intent: UserIntent): ProblemMap {
+function buildProblemMap(text: string, topics: TopicCode[], intent: UserIntent, latestText = ''): ProblemMap {
   const userSentences = sentences(text);
+  const latestCorrectionTopics = correctionPatterns.some((pattern) => pattern.test(latestText))
+    ? classifyConcern(latestText).filter((topic) => topic !== 'OTHER' && !deniedTopicsForText(latestText).includes(topic))
+    : [];
+  const correctedScene = latestCorrectionTopics.length ? sentences(latestText).at(-1) : null;
   return {
     main_issue: chooseMainIssue(topics, text),
     issue_types: topics,
-    scene_summary: limitText(userSentences.find((sentence) => /最近|当|每次|工作|回家|和|在/.test(sentence)) || userSentences[0]),
+    scene_summary: limitText(correctedScene || userSentences.find((sentence) => /最近|当|每次|工作|回家|和|在/.test(sentence)) || userSentences[0]),
     onset_duration: extractDuration(text),
     frequency: extractFrequency(text),
     severity_score: extractSeverity(text),
@@ -870,8 +877,11 @@ export function buildConversationUnderstanding(messages: ChatMessage[], issueTop
   const userText = effectiveUserLines(rawUserLines, rawUserLines.join('\n')).join('\n').slice(-18_000);
   const intent = detectIntent(latestUserText);
   const deniedTopics = new Set(deniedTopicsForText(userText));
-  const topics = Array.from(new Set([...issueTopicTags.filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(userText).filter((topic) => !deniedTopics.has(topic))]));
-  const problemMap = buildProblemMap(userText, topics, intent);
+  const correctionTopics = correctionPatterns.some((pattern) => pattern.test(latestUserText))
+    ? classifyConcern(latestUserText).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic))
+    : [];
+  const topics = Array.from(new Set([...correctionTopics, ...issueTopicTags.filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(userText).filter((topic) => !deniedTopics.has(topic))]));
+  const problemMap = buildProblemMap(userText, topics, intent, latestUserText);
   const facts: Partial<Record<FactField, KnownFact>> = {};
   const latestExtracted = <T>(extractor: (text: string) => T | null) => {
     for (const message of [...userMessages].reverse()) {
@@ -1219,9 +1229,12 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const safety = options.safetyStatus || detectSafety(text);
   const intent = resolveConversationIntent(text, contextText);
   const deniedTopics = new Set(deniedTopicsForText(allUserText));
-  const topics = Array.from(new Set([...(options.issueTopicTags || []).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(allUserText).filter((topic) => !deniedTopics.has(topic))]));
+  const correctionTopics = correctionPatterns.some((pattern) => pattern.test(text))
+    ? classifyConcern(text).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic))
+    : [];
+  const topics = Array.from(new Set([...correctionTopics, ...(options.issueTopicTags || []).filter((topic) => topic !== 'OTHER' && !deniedTopics.has(topic)), ...classifyConcern(allUserText).filter((topic) => !deniedTopics.has(topic))]));
   const understanding = options.understanding || buildConversationUnderstanding([{ role: 'user', content: allUserText }], options.issueTopicTags || []);
-  const problemMap = applyKnownFacts(buildProblemMap(allUserText, topics, intent), understanding);
+  const problemMap = applyKnownFacts(buildProblemMap(allUserText, topics, intent, text), understanding);
   const complexity = determineComplexity(allUserText, topics, problemMap, safety);
   const gaps = buildInformationGaps(problemMap, understanding);
   const assessmentCandidate = chooseAssessment(allUserText, topics, complexity, problemMap.user_goal);
