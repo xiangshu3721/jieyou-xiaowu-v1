@@ -1282,6 +1282,8 @@ export function analyzeConversation(latestText: string, contextText = '', option
   // Explicit clarity/action requests are classified separately and remain open.
   const unrequestedCorrection = correctionPatterns.some((pattern) => pattern.test(text))
     && (intent === 'VENTING' || intent === 'WANTS_COMFORT');
+  // D10-S5: user-authored insight is progress, not an invitation to keep probing.
+  // Pause this turn unless the same message explicitly asks to continue; never close the Issue here.
   const explicitContinuationRequested = explicitQuestionPreference(text) === 'ASK'
     || hasExplicitClarificationRequest(text)
     || hasExplicitActionRequest(text)
