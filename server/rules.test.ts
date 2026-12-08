@@ -500,11 +500,49 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('工作受到影响').problem_map.functional_impacts).toContain('work_study');
   });
 
-  it('跨领域长期困扰时推荐单一辅助测评，但不将其当成诊断', () => {
+  it('D10：长期关系担忧与自我探索不自动升级成成人依恋测评', () => {
     const analysis = analyzeConversation('我长期在亲密关系里不安，总担心被抛下，也想知道自己是不是总在重复类似的关系模式');
-    expect(analysis.assessment.needed).toBe(true);
-    expect(analysis.assessment.recommended_tool).toContain('成人依恋');
-    expect(analysis.reply_strategy).toContain('不是诊断');
+    expect(analysis.assessment.needed).toBe(false);
+    expect(analysis.assessment.recommended_tool).toBeNull();
+    expect(analysis.response_goal).not.toBe('ASSESSMENT');
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+    expect(analysis.routing).toBe('AI_SUPPORT');
+  });
+
+  it('D10：多轮关系困扰先跟随用户想聊/想理清的意愿，不触发自动测评', () => {
+    const context = '用户：我长期在亲密关系里不安，每次他不回消息我都担心被抛下。';
+    const clarity = analyzeConversation('我想先理清，他答应沟通却没做到为什么让我那么难受。', context, { userTurnCount: 2 });
+    const venting = analyzeConversation('他两天没回我消息，我感觉真的很委屈。', context, { userTurnCount: 2 });
+
+    for (const analysis of [clarity, venting]) {
+      expect(analysis.assessment.needed).toBe(false);
+      expect(analysis.response_goal).not.toBe('ASSESSMENT');
+      expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+      expect(analysis.show_booking_button).toBe(false);
+      expect(analysis.routing).toBe('AI_SUPPORT');
+    }
+    expect(clarity.user_intent).toBe('WANTS_CLARITY');
+  });
+
+  it('D10：用户主动要做亲密关系测评时，提供相关测评而非泛化情绪测试', () => {
+    const context = '用户：我长期在亲密关系里不安，总担心被抛下。';
+    for (const text of [
+      '我想做成人依恋关系测评，看看我是不是重复相同的关系模式。',
+      '我想做个测评，了解我的亲密关系模式。',
+    ]) {
+      const analysis = analyzeConversation(text, context, { userTurnCount: 2 });
+      expect(analysis.assessment).toMatchObject({ needed: true, recommended_tool: '成人依恋关系测评' });
+      expect(analysis.response_goal).toBe('ASSESSMENT');
+      expect(analysis.routing).toBe('AI_SUPPORT');
+    }
+  });
+
+  it('D10：之前提过测评，用户最新改口想继续聊时不能沿用旧请求', () => {
+    const context = '用户：我想做成人依恋关系测评，因为总担心被抛下。';
+    const analysis = analyzeConversation('先不做测评了，我想继续聊刚才的关系困扰。', context, { userTurnCount: 2 });
+    expect(analysis.assessment.needed).toBe(false);
+    expect(analysis.response_goal).not.toBe('ASSESSMENT');
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
   });
 
   it('用户拒绝测评时不重复推荐', () => {
