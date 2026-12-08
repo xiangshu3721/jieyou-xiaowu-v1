@@ -322,6 +322,12 @@ describe('解忧小屋智能导诊规则', () => {
     const invited = analyzeConversation(invite, oldNoAsk, { userTurnCount: 2 });
     expect(invited).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
 
+    for (const directInvite of ['你都不问我问题吗？', '倒是问啊。', '你来引导我说清楚。']) {
+      const resumed = analyzeConversation(directInvite, oldNoAsk, { userTurnCount: 3 });
+      expect(resumed).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false, ask_question: true });
+      expect(resumed.next_question).toMatch(/哪件事最让你想先理清/);
+    }
+
     const oldAsk = '用户：最近工作压力很大。\n用户：你可以问我一个问题。';
     const stop = analyzeConversation('先别问了，我想把这段话说完。', oldAsk, { userTurnCount: 3 });
     expect(stop.no_more_questions).toBe(true);
