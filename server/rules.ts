@@ -512,6 +512,7 @@ function intentClauses(text: string) {
 }
 
 type ExplicitQuestionPreference = 'ASK' | 'DONT_ASK' | null;
+// D10-S6: recognize the user's latest colloquial invitation; clause order still lets a later refusal win.
 const questionInvitationPattern = /你(?:现在)?(?:可以|能|就)?(?:继续)?问我(?:一个|些)?(?:问题)?|你问吧|你倒是问(?:我|啊|吧)?|你(?:都|怎么)?(?:不|没)(?:问|提问)(?:我)?(?:问题)?(?:吗|呢|啊)?|(?:你)?倒是问(?:我)?(?:一下)?(?:啊|吧|呢)?|你来(?:问|引导我)|现在你问我|接下来问我|可以继续问我|你继续问我/;
 const questionDeclinePattern = /别(?:再)?问(?:我)?(?:了|吧|啊)?|不要再问(?:我)?|先别问(?:我)?|暂时别问(?:我)?|不想被问|不想再回答问题|不要追问|别追问/;
 
