@@ -768,12 +768,19 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analysis.handoff_ready).toBe(false);
   });
 
-  it('JTBD-02B D5b：纠正后策略应为 MIRROR/EMPATHIZE，不应追问事实', () => {
+  it('JTBD-02B D5b：未主动要求继续探索的纠正，本轮承认并留白，不追加追问', () => {
     const ctx = '用户：我最近压力很大\nAI：能多说说吗\n用户：工作压力大，每天都累\nAI：这种状态持续多久了\n用户：好几个月了\nAI：有没有试过什么办法\n用户：试过沟通但没用';
     const analysis = analyzeConversation('你理解错了，不是工作的问题，是我和伴侣的沟通方式', ctx, { userTurnCount: 5 });
     expect(analysis.user_intent).toBe('VENTING');
-    expect(analysis.primary_response_strategy).not.toBe('CLARIFY_FACT');
-    expect(analysis.primary_response_strategy).toMatch(/MIRROR|EMPATHIZE|LISTEN/);
+    expect(analysis.primary_response_strategy).toBe('MIRROR');
+    expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+  });
+
+  it('JTBD-02B D5c：纠正时明确邀请继续理清，保留探索入口', () => {
+    const analysis = analyzeConversation('你理解错了，不是收入的问题，我想让你帮我理清我和伴侣之间究竟卡在哪里。');
+    expect(analysis.user_intent).toBe('WANTS_CLARITY');
+    expect(analysis.no_more_questions).toBe(false);
+    expect(analysis.next_question).toBeTruthy();
   });
 
   it('JTBD-02B D6：讨论专业支持时不应追问事实，应说明专业边界', () => {
