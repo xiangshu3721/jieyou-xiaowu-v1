@@ -585,7 +585,9 @@ export function deniedTopicsForText(text: string) {
   const explicitMoneyDenial = /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:经济|收入|钱|欠钱|财务|房租)/.test(text)
     || /(?:跟|和|与).{0,3}(?:钱|金钱|经济|收入|财务).{0,4}(?:没关系|没有关系|无关|不相关)/.test(text);
   if (explicitMoneyDenial) denied.push('MONEY');
-  const explicitCareerDenial = /(?:不是|并不是|不属于|无关|没关系).{0,6}(?:工作|职场|职业|求职|事业|同事|领导|项目)|(?:工作|职场|职业|求职|事业|同事|领导|项目).{0,6}(?:不是|并非|无关|没关系)/.test(text)
+  const explicitCareerDenial = /(?:不是|并不是|不属于).{0,2}(?:工作|职场|职业|求职|事业|同事|领导|项目)/.test(text)
+    || /(?:工作|职场|职业|求职|事业|同事|领导|项目)(?:的问题|压力|原因|方向|这件事)?(?:不是|并非|不属于|无关|没关系)/.test(text)
+    || /(?:跟|和|与)(?:工作|职场|职业|求职|事业|同事|领导|项目).{0,2}(?:没关系|没有关系|无关|不相关)/.test(text)
     || /(?:我)?(?:没有|没|并没有|并非).{0,8}(?:提到|说过|说).{0,12}(?:工作|职场|职业|求职|事业|同事|领导|项目)/.test(text);
   if (explicitCareerDenial) denied.push('CAREER');
   return denied;
