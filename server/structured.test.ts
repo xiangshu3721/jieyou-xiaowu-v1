@@ -139,6 +139,17 @@ describe('结构化 AI 输出校验', () => {
       .not.toContain('写下来');
   });
 
+
+  it('用户只纠正理解、未邀请继续探索时，服务端移除模型追加的追问', () => {
+    const context = '用户：我最近压力很大\\nAI：能多说说吗\\n用户：工作压力大，每天都累\\nAI：这种状态持续多久了\\n用户：好几个月了\\nAI：有没有试过什么办法\\n用户：试过沟通但没用';
+    const analysis = analyzeConversation('你理解错了，不是工作的问题，是我和伴侣的沟通方式', context, { userTurnCount: 5 });
+    expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+    const reply = normalizeUserReply('我刚才理解偏了，你说的是伴侣沟通，而不是工作。那最近一次沟通卡住时，具体发生了什么？', analysis);
+    expect(reply).toBe('我刚才理解偏了，你说的是伴侣沟通，而不是工作。');
+    expect(reply).not.toMatch(/[？?]/);
+  });
+
+
   it('服务端覆盖模型对口语化用药决策的不安全建议', () => {
     const latestUserMessage = '我正在吃抗抑郁药，药是不是该自己减量？';
     const analysis = analyzeConversation(latestUserMessage);
