@@ -1251,18 +1251,23 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest);
   const declinedHuman = isHumanHandoffDecline(text);
   const handoffState = declinedHuman ? 'DECLINED' as const : (handoffReady || optionalHumanOffer) ? 'OFFERED' as const : handoffWasOffered ? 'READY' as const : 'NOT_READY' as const;
-  const nextQuestionCandidate = handoffReady ? null : chooseNextQuestion(gaps, text, problemMap);
+  // A correction without a same-turn request to keep exploring is a one-turn
+  // pause: acknowledge the corrected facts first, then let the user continue.
+  // Explicit clarity/action requests are classified separately and remain open.
+  const unrequestedCorrection = correctionPatterns.some((pattern) => pattern.test(text))
+    && (intent === 'VENTING' || intent === 'WANTS_COMFORT');
+  const nextQuestionCandidate = handoffReady || unrequestedCorrection ? null : chooseNextQuestion(gaps, text, problemMap);
   const questionValue = Number(questionValueFor(intent, nextQuestionCandidate, problemMap, userTurnCount, text).toFixed(2));
   // `ask_question` is a structured gap suggestion. `no_more_questions` is a
-  // hard conversational boundary. Ordinary VENTING is allowed to receive one
-  // useful, context-specific open question from the model even when no
-  // predefined field question was selected; explicit comfort/end, safety,
-  // professional and handoff paths remain non-questioning.
+  // hard conversational boundary. Ordinary VENTING can receive one useful
+  // open question, but an unrequested correction must be acknowledged without
+  // a follow-up question in the same turn.
   const hardNoQuestionBoundary = handoffReady
     || routing === 'PROFESSIONAL_REFERRAL'
     || safety !== 'NO_SIGNAL_DETECTED'
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
+    || unrequestedCorrection
     || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
     || options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
