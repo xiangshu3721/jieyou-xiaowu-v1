@@ -824,6 +824,29 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('好像有点头绪了')).toBe('PROGRESS');
     });
 
+    it('用户自己表达的核心矛盾、在意点与新需要 → PROGRESS', () => {
+      expect(detectHelpProgress('我好像一直忙着证明自己没有失败。')).toBe('PROGRESS');
+      expect(detectHelpProgress('其实我最看重的不是他多久回消息，是说好的事能不能被当回事。')).toBe('PROGRESS');
+      expect(detectHelpProgress('我现在想到，也许我真正需要的不是再做十件事，而是允许自己认真面对最重要的一件。')).toBe('PROGRESS');
+    });
+
+    it('未主动邀请继续探索的自我觉察，本轮接住并留白', () => {
+      const insight = analyzeConversation('我好像一直忙着证明自己没有失败。', '用户：产品、咨询、创业，我在三个方向之间摇摆。', {
+        userTurnCount: 5,
+        controlIntent: 'GENERAL_CHAT',
+      });
+      expect(insight.help_progress).toBe('PROGRESS');
+      expect(insight).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null, issue_status: 'ACTIVE' });
+    });
+
+    it('用户在表达觉察的同一轮明确邀请继续分析时，不强制留白', () => {
+      const insight = analyzeConversation('我好像一直忙着证明自己没有失败，你怎么看？', '', {
+        controlIntent: 'GENERAL_CHAT',
+      });
+      expect(insight.help_progress).toBe('PROGRESS');
+      expect(insight.no_more_questions).toBe(false);
+    });
+
     it('用户明确表达当前帮助没用 → NO_HELP', () => {
       expect(detectHelpProgress('这对我没什么帮助')).toBe('NO_HELP');
       expect(detectHelpProgress('你一直问相同的问题')).toBe('NO_HELP');
@@ -859,6 +882,8 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectConversationControl('给我点时间想想')).toBe('PAUSE_TOPIC');
       expect(detectConversationControl('现在不方便说')).toBe('PAUSE_TOPIC');
       expect(detectConversationControl('暂时不想聊了')).toBe('PAUSE_TOPIC');
+      expect(detectConversationControl('我想先消化，下次再说')).toBe('PAUSE_TOPIC');
+      expect(detectConversationControl('先消化一下，下次再说')).toBe('PAUSE_TOPIC');
     });
 
     it('明确已解决 → RESOLVE_TOPIC', () => {
@@ -883,6 +908,7 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectConversationControl('我先不聊了')).toBe('CLOSE_TOPIC');
       expect(detectConversationControl('晚安')).toBe('CLOSE_TOPIC');
       expect(detectConversationControl('再见')).toBe('CLOSE_TOPIC');
+      expect(detectConversationControl('就这样吧，谢谢你没一直追着问')).toBe('CLOSE_TOPIC');
     });
 
     it('谢谢/明白 ≠ 已解决', () => {
@@ -893,6 +919,7 @@ describe('解忧小屋智能导诊规则', () => {
     it('还想继续 → GENERAL_CHAT', () => {
       expect(detectConversationControl('我累了但还想聊')).toBe('GENERAL_CHAT');
       expect(detectConversationControl('我还想继续说')).toBe('GENERAL_CHAT');
+      expect(detectConversationControl('我想先消化，但我还想继续聊')).toBe('CONTINUE_CURRENT_TOPIC');
     });
   });
 
@@ -908,9 +935,10 @@ describe('解忧小屋智能导诊规则', () => {
       expect(r.issue_status).toBe('PAUSED');
     });
 
-    it('结束聊天 ≠ 已解决 → issue_status=ACTIVE（不是 CLOSED）', () => {
-      const r = analyzeConversation('先这样吧，晚安', '', { controlIntent: 'CLOSE_TOPIC' });
+    it('结束聊天 ≠ 已解决 → issue_status=ACTIVE 且不再追问', () => {
+      const r = analyzeConversation('就这样吧，谢谢你没一直追着问', '', { controlIntent: 'CLOSE_TOPIC' });
       expect(r.issue_status).toBe('ACTIVE');
+      expect(r).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
     });
 
     it('同轮风险不得被结案信号遮蔽：安全+解决 → 不安慰结案，走安全路径', () => {
