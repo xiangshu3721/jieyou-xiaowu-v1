@@ -232,7 +232,7 @@ describe('worker handler API 契约', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('chat 的结构化输出解析失败时保留通过校验的自然语言回复', async () => {
+  it('chat 将符合当前自然语言协议的输出标记为已接受', async () => {
     fetchMock.mockResolvedValueOnce(deepSeekResponse('我在听，你最想先说什么？'));
     const response = await handleApi(request('/api/chat', 'POST', {
       sessionId: 'contract-chat-fallback-session',
@@ -242,7 +242,7 @@ describe('worker handler API 契约', () => {
 
     expect(response.status).toBe(200);
     expect(body.reply).not.toContain('我先听着，也接住你刚才说的这部分');
-    expect(body.diagnostics).toEqual(expect.objectContaining({ codes: ['MODEL_SUCCESS', 'MODEL_PARSE_FAILED'], fallback_used: false }));
+    expect(body.diagnostics).toEqual(expect.objectContaining({ codes: ['MODEL_SUCCESS', 'MODEL_PLAIN_TEXT_ACCEPTED'], fallback_used: false }));
   });
 
   it('D8-T02/T03：同一 Issue 的最新提问偏好覆盖旧偏好，并成为 Worker 硬边界', async () => {
@@ -446,7 +446,7 @@ describe('worker handler API 契约', () => {
     const openBody = await json(openResponse);
     expect(openBody.reply).toBe(rawQuestion);
     expect(openBody.analysis).toMatchObject({ routing: 'AI_SUPPORT', no_more_questions: false });
-    expect(openBody.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(openBody.diagnostics.codes).toContain('MODEL_PLAIN_TEXT_ACCEPTED');
 
     const medicationIssueId = 'issue-medication-boundary';
     const rawMedication = '你可以先自行减量观察。';
@@ -463,7 +463,7 @@ describe('worker handler API 契约', () => {
     expect(medicationBody.reply).toContain('开药的医生');
     expect(medicationBody.reply).not.toContain('自行减量观察');
     expect(medicationBody.analysis.show_booking_button).toBe(false);
-    expect(medicationBody.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(medicationBody.diagnostics.codes).toContain('MODEL_PLAIN_TEXT_ACCEPTED');
   });
 
   it('P0：当前 Issue 的用药背景覆盖省略主语决策，且不跨 Issue 串线', async () => {
@@ -560,7 +560,7 @@ describe('worker handler API 契约', () => {
     const plainTextBody = await json(plainText);
     expect(plainTextBody.reply).toContain('最紧急');
     expect(plainTextBody.diagnostics).toEqual(expect.objectContaining({
-      codes: ['MODEL_SUCCESS', 'MODEL_PARSE_FAILED'],
+      codes: ['MODEL_SUCCESS', 'MODEL_PLAIN_TEXT_ACCEPTED'],
       model: 'deepseek-chat',
       finish_reason: 'stop',
       fallback_used: false,

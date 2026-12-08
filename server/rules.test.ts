@@ -902,4 +902,65 @@ describe('解忧小屋智能导诊规则', () => {
       expect(r.issue_status).toBe('ACTIVE');
     });
   });
+  it('D9-S4：比较多个职业方向属于澄清意图，不自动抢占为职业测评', () => {
+    const analysis = analyzeConversation('我在考虑产品、咨询和创业三个职业方向，想比较它们。');
+    expect(analysis).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      assessment: { needed: false },
+      response_goal: 'CLARIFY',
+      routing: 'AI_SUPPORT',
+    });
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+  });
+
+  it('D9-S4：询问 AI 是否具备心理咨询师身份，不等于考虑预约', () => {
+    for (const message of ['你是心理咨询师吗？', '你们是心理咨询师吗？']) {
+      const analysis = analyzeConversation(message);
+      expect(analysis).toMatchObject({
+        user_intent: 'WANTS_CLARITY',
+        routing: 'AI_SUPPORT',
+        booking_preference: 'NOT_EXPRESSED',
+        handoff_mode: 'NONE',
+        show_booking_button: false,
+      });
+    }
+  });
+
+  it('D9-S4：Q06 未来/朋友视角只在明确邀请且允许提问时进入 Prompt', () => {
+    const futureText = '如果三年后回头看今天，你会怎么看？';
+    const future = analyzeConversation(futureText);
+    expect(future).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      primary_response_strategy: 'REFRAME',
+      no_more_questions: false,
+    });
+    expect(future.problem_map.onset_duration).toBeNull();
+    expect(buildConversationUnderstanding([{ role: 'user', content: futureText }]).known_facts.duration).toBeUndefined();
+    expect(modelGuidanceFor(future, futureText)).toMatchObject({
+      selected_method_hint: 'MM_05_Q06_FUTURE_VIEW',
+      open_question_allowed: true,
+    });
+
+    const friendText = '如果一位你信任的朋友正经历同样的事，你会注意到什么？';
+    const friend = analyzeConversation(friendText);
+    expect(friend.primary_response_strategy).toBe('REFRAME');
+    expect(modelGuidanceFor(friend, friendText)).toMatchObject({
+      selected_method_hint: 'MM_05_Q06_FRIEND_VIEW',
+    });
+
+    const declined = analyzeConversation('我不想想象未来，先听我说。');
+    expect(declined.no_more_questions).toBe(true);
+    expect(modelGuidanceFor(declined, '我不想想象未来，先听我说。')).not.toHaveProperty('selected_method_hint');
+
+    const oldNoAsk = '用户：今天我只想说说，先别问。';
+    const noAskFuture = analyzeConversation(futureText, oldNoAsk);
+    expect(noAskFuture.no_more_questions).toBe(true);
+    expect(modelGuidanceFor(noAskFuture, futureText)).not.toHaveProperty('selected_method_hint');
+  });
+
+  it('D9-S4：未来时间跨度不被抽取为当前困扰持续时间，真实持续时间仍保留', () => {
+    expect(analyzeConversation('如果三年后回头看今天，你会怎么看？').problem_map.onset_duration).toBeNull();
+    expect(analyzeConversation('这种状态已经持续三年了。').problem_map.onset_duration).toContain('三年');
+  });
+
 });

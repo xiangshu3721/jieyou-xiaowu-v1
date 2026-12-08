@@ -1,11 +1,14 @@
 import type { ConversationAnalysis } from '../src/shared.js';
+import { selectMethodHint } from './method-selection.js';
 
 /**
  * Keep the model-facing control plane small. The full analysis remains on the
  * server for routing, auditing, booking and safety; repeating it in every
  * prompt adds cost without giving the model a new instruction.
  */
-export function modelGuidanceFor(analysis: ConversationAnalysis) {
+export function modelGuidanceFor(analysis: ConversationAnalysis, latestUserMessage = '') {
+  const methodId = latestUserMessage ? selectMethodHint(analysis, latestUserMessage).method_id : 'NONE';
+  const q06MethodHint = methodId === 'MM_05_Q06_FRIEND_VIEW' || methodId === 'MM_05_Q06_FUTURE_VIEW' ? methodId : undefined;
   return {
     current_issue_id: analysis.current_issue_id,
     issue_status: analysis.issue_status,
@@ -38,5 +41,6 @@ export function modelGuidanceFor(analysis: ConversationAnalysis) {
     // NO_HELP：改变帮助方式，不重复盘问
     // UNDETERMINED：不宣称已有进展或问题解决
     help_progress: analysis.help_progress,
+    ...(q06MethodHint ? { selected_method_hint: q06MethodHint } : {}),
   };
 }

@@ -1,4 +1,4 @@
-import { isHumanHandoffDecline, isUndecidedHumanHelpQuestion, wantsHumanBooking } from '../src/shared.js';
+import { isHumanHandoffDecline, isProfessionalIdentityQuestion, isUndecidedHumanHelpQuestion, wantsHumanBooking } from '../src/shared.js';
 import type {
   AssessmentRecommendation,
   AskedQuestion,
@@ -556,8 +556,20 @@ function isBroadEmotionActionRequest(text: string) {
     && !/具体|办法|步骤|下一步|先做|怎么和|怎么跟|明天|今天|工作优先级/.test(text);
 }
 
+function isOptionComparisonRequest(text: string) {
+  return /(?:我想|想|希望|帮我|请你|能不能).{0,12}(?:比较|对比|权衡)|(?:比较|对比|权衡).{0,12}(?:它们|这几个|几个方向|几个选项|各自|两者|三个|方向)/.test(text);
+}
+
+function isExplicitPerspectiveRequest(text: string) {
+  if (/(?:不想|不要|别|不愿意|没必要).{0,12}(?:未来|朋友视角|朋友的角度|换视角|想象)/.test(text)) return false;
+  const friendView = /(?:如果|假如|假设).{0,12}(?:朋友|你信任的人).{0,20}(?:同样|经历|遇到|处境)|站在朋友的角度|朋友视角/.test(text);
+  const futureView = /(?:未来的(?:我|你)|三年后.{0,12}(?:回头|回看|看今天|看现在)|几年后.{0,12}(?:回头|回看|看今天|看现在)|以后回头看|未来回头看|站在未来的?角度)/.test(text);
+  return friendView || futureView;
+}
+
 function hasExplicitClarificationRequest(text: string) {
-  return /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
+  return isOptionComparisonRequest(text) || isExplicitPerspectiveRequest(text)
+    || /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
 }
 
 function correctionDeclinesExploration(text: string) {
@@ -601,6 +613,7 @@ function effectiveUserLines(lines: string[], latestText: string) {
 function detectIntent(text: string): UserIntent {
   if (isHumanHandoffDecline(text)) return 'VENTING';
   if (endPatterns.some((pattern) => pattern.test(text))) return 'WANTS_END';
+  if (isProfessionalIdentityQuestion(text)) return 'WANTS_CLARITY';
   if (isUndecidedHumanHelpQuestion(text)) return 'WANTS_CLARITY';
   if (wantsHumanBooking(text)) return 'WANTS_HUMAN';
   // 用户本轮明确邀请提问时，覆盖同一 Issue 先前“只听/别问”的偏好。
@@ -653,8 +666,12 @@ function firstMatch(text: string, pattern: RegExp) {
 }
 
 function extractDuration(text: string) {
-  const specific = firstMatch(text, /[0-9一二两三四五六七八九十]+\s*(?:年|个月|周|天)|半年|一年多|几个月|几周|好几年|几年|数年|这些年|多年来|多年|一阵子|很久|长期|一直以来/);
-  return specific || firstMatch(text, /最近一段时间|最近|这段时间/);
+  // Future horizons such as “三年后” and “未来三年” are not evidence of how long a current concern has lasted.
+  const durationText = text
+    .replace(/(?:未来|接下来|往后)\s*(?:[0-9一二两三四五六七八九十]+(?:年|个月|周|天)|几年|好几年|数年|半年|一年多)/g, '')
+    .replace(/(?:[0-9一二两三四五六七八九十]+(?:年|个月|周|天)|几年|好几年|数年|半年|一年多)\s*(?:后|以后|之后)/g, '');
+  const specific = firstMatch(durationText, /[0-9一二两三四五六七八九十]+\s*(?:年|个月|周|天)|半年|一年多|几个月|几周|好几年|几年|数年|这些年|多年来|多年|一阵子|很久|长期|一直以来/);
+  return specific || firstMatch(durationText, /最近一段时间|最近|这段时间/);
 }
 
 function extractFrequency(text: string) {
@@ -941,6 +958,7 @@ export function selectDialogueStrategy(input: {
   if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) {
     return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
   }
+  if (input.routing === 'AI_SUPPORT' && input.openQuestionRequested && !input.explicitAssessmentRequest && isExplicitPerspectiveRequest(latestText)) return 'REFRAME';
   if (input.assessment.needed) return 'ASSESSMENT';
   // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
   if (input.intent === 'WANTS_ACTION') return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
@@ -1090,7 +1108,7 @@ function routeFor(safety: SafetyStatus, text: string, intent: UserIntent, comple
   if (intent === 'WANTS_HUMAN') return 'HUMAN_MENTOR';
   if (handoffReady) return 'HUMAN_MENTOR';
   if (isHumanHandoffDecline(text)) return 'AI_SUPPORT';
-  if (professionalPatterns.some((pattern) => pattern.test(text)) && (!isUndecidedHumanHelpQuestion(text) || /心理治疗|精神科|药物|医疗|诊断|法律|律师|诉讼|投资建议|税务/.test(text))) return 'PROFESSIONAL_REFERRAL';
+  if (!isProfessionalIdentityQuestion(text) && professionalPatterns.some((pattern) => pattern.test(text)) && (!isUndecidedHumanHelpQuestion(text) || /心理治疗|精神科|药物|医疗|诊断|法律|律师|诉讼|投资建议|税务/.test(text))) return 'PROFESSIONAL_REFERRAL';
   if (intent === 'WANTS_COMFORT' || intent === 'WANTS_END') return 'AI_SUPPORT';
   if (assessment.needed) return 'AI_SUPPORT';
   return 'AI_SUPPORT';
@@ -1213,8 +1231,10 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const showBookingButton = handoffReady || optionalHumanOffer;
   const explicitAssessmentRequest = explicitlyRequestsAssessment(text);
   const suppressAutomaticAssessment = routing === 'AI_SUPPORT'
-    && ['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
-    && !explicitAssessmentRequest;
+    && !explicitAssessmentRequest
+    && (['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
+      || isOptionComparisonRequest(text)
+      || isExplicitPerspectiveRequest(text));
   const assessment = handoffReady || suppressAutomaticAssessment
     ? { needed: false, recommended_tool: null, reason: null }
     : assessmentCandidate;

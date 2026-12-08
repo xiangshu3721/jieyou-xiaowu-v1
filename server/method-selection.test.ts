@@ -38,7 +38,7 @@ function input(overrides: InputOverrides = {}): Input {
   };
 }
 
-describe('D9-S1：D8 镜像方法选择影子映射（不接入运行链路）', () => {
+describe('D9-S4：D8 镜像方法选择（仅 Q06 双视角进入 Prompt，其余保持影子）', () => {
   it('安全、专业、真人和预约边界优先，统一返回 NONE', () => {
     expect(selectMethodHint(input({ safety_status: 'URGENT' }), '我现在有危险').method_id).toBe('NONE');
     expect(selectMethodHint(input({ safety_status: 'NEEDS_CLARIFICATION' }), '我不确定是否安全').method_id).toBe('NONE');

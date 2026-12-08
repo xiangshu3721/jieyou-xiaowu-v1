@@ -309,7 +309,7 @@ interface DeepSeekCompletion {
   finishReason: string | null;
 }
 
-type ChatDiagnosticCode = 'MODEL_SUCCESS' | 'MODEL_EMPTY' | 'MODEL_PARSE_FAILED' | 'MODEL_OUTPUT_TRUNCATED' | 'MODEL_REPLY_REJECTED' | 'FALLBACK_USED';
+type ChatDiagnosticCode = 'MODEL_SUCCESS' | 'MODEL_EMPTY' | 'MODEL_PLAIN_TEXT_ACCEPTED' | 'MODEL_PARSE_FAILED' | 'MODEL_OUTPUT_TRUNCATED' | 'MODEL_REPLY_REJECTED' | 'FALLBACK_USED';
 
 interface DeepSeekCompletionOptions {
   maxTokens?: number;
@@ -855,7 +855,7 @@ export async function handleApi(request: Request, env: WorkerEnv) {
         }
       }
       const deniedTopics = deniedTopicsForText(analysisMessages.filter((message) => message.role === 'user').map((message) => message.content).join('\n'));
-      const guidance = modelGuidanceFor(baseline) as Record<string, unknown>;
+      const guidance = modelGuidanceFor(baseline, latestText) as Record<string, unknown>;
       if (deniedTopics.includes('MONEY')) guidance.do_not_assume = ['MONEY: 用户已明确否认当前经济压力、收入或欠钱问题，后续不要把旧提及当作现实事实'];
       const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(guidance)}${watchGuidance}`;
       const completion = await callDeepSeekCompletion(
@@ -893,9 +893,10 @@ export async function handleApi(request: Request, env: WorkerEnv) {
         diagnostics.codes.push('MODEL_OUTPUT_TRUNCATED');
         return json(502, { error: 'AI 回复未完成，请稍后再试', code: 'DEEPSEEK_OUTPUT_TRUNCATED', diagnostics }, request);
       } else if (!parsed) {
-        diagnostics.codes.push('MODEL_PARSE_FAILED');
+        // The current chat Prompt requests natural Chinese, not JSON. A usable plain-text reply is an accepted output path; reserve PARSE_FAILED for unusable output.
         const safeNaturalReply = naturalReply(completion.content);
         if (safeNaturalReply) {
+          diagnostics.codes.push('MODEL_PLAIN_TEXT_ACCEPTED');
           const normalized = normalizeUserReply(safeNaturalReply, analysis, replyContext);
           const controlledFallback = fallbackReply(analysis, replyContext);
           if (normalized === controlledFallback && safeNaturalReply !== normalized) {
@@ -905,6 +906,7 @@ export async function handleApi(request: Request, env: WorkerEnv) {
             reply = normalized;
           }
         } else {
+          diagnostics.codes.push('MODEL_PARSE_FAILED');
           reply = fallback();
         }
       } else {

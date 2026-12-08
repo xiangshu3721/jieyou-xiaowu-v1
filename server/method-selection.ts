@@ -1,11 +1,9 @@
 import type { ConversationAnalysis } from '../src/shared.js';
 
 /**
- * D8 S1：只用于离线/内部影子评测的镜像方法提示。
- *
- * 此函数不接入 Worker、HTTP、Prompt、API 响应或持久化；
- * 它不改变 primary_response_strategy、routing、Issue 或任何用户可见行为。
- * current_job 影子分类也不作为输入，避免把低置信任务标签升级为控制权。
+ * D9-S4：纯函数方法选择。当前仅将用户明确邀请的 Q06 朋友/未来视角提示传入 Prompt；
+ * 其他方法 ID 仍只用于离线/内部影子评测，不进入运行链路。
+ * 不改变 routing、Issue、安全或预约决策；current_job 影子分类不作为输入。
  */
 export type MirrorMethodHint =
   | 'MM_02_FOCUS'
