@@ -1627,8 +1627,7 @@ describe('worker handler API 契约', () => {
     const body = await json(response);
 
     expect(response.status).toBe(200);
-    expect(body.reply).toContain('被动');
-    expect(body.reply).toContain('被动');
+    expect(body.reply).toContain('挑出今天最有截止压力');
     expect(body.reply).not.toBe('我先听着，也接住你刚才说的这部分。你可以按自己的节奏继续说，不必急着回答问题。');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
