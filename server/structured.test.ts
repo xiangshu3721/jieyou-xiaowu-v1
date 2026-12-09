@@ -138,6 +138,19 @@ describe('结构化 AI 输出校验', () => {
     expect(fallbackReply(feedback, { latestUserMessage: '我又聊不动了' })).not.toMatch(/[？?]/);
   });
 
+  it('D11.6：模型降级时，“然后呢”也返回新理解，不退回问诊式提问', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const analysis = analyzeConversation('然后呢', context, { userTurnCount: 5 });
+    expect(analysis.primary_response_strategy).toBe('CONTINUE');
+    const reply = fallbackReply(analysis, {
+      latestUserMessage: '然后呢',
+      recentUserMessages: ['最近任务量很大很重，想到全部做完就觉得压得慌。'],
+    });
+    expect(reply).toContain('两层压力叠在一起');
+    expect(reply).not.toMatch(/[？?]/);
+    expect(reply).not.toContain('你现在最想先弄清');
+  });
+
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
     const comfort = analyzeConversation('我只想把这些乱七八糟的感觉说出来。');
     expect(normalizeUserReply('那就说吧。你最怕的是什么？', comfort)).toBe('那就说吧。');
