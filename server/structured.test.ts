@@ -156,6 +156,13 @@ describe('结构化 AI 输出校验', () => {
     const fallback = fallbackReply(action, { latestUserMessage: '那怎么办呢', allowQuestion: false });
     expect(fallback).toContain('只挑出');
     expect(fallback).not.toMatch(/[？?]/);
+
+    const sleepContextFallback = fallbackReply(analyzeConversation('那怎么办呢'), {
+      latestUserMessage: '那怎么办呢',
+      issueUserContext: '用户：白天总觉得很困，晚上又舍不得睡。',
+      allowQuestion: false,
+    });
+    expect(sleepContextFallback).toContain('今晚留出');
   });
 
 

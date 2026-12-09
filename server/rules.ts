@@ -165,9 +165,10 @@ const noHelpPatterns = [
  * 只基于用户明确表达的证据；"嗯""好吧""谢谢"等中性回应返回 UNDETERMINED。
  */
 export function detectHelpProgress(text: string): import('../src/shared.js').HelpProgressSignal {
+  if (detectDialogueQualityFeedback(text).length > 0) return 'NO_HELP';
   if (selfInsightPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
   if (progressPatterns.some((pattern) => pattern.test(text))) return 'PROGRESS';
-  if (detectDialogueQualityFeedback(text).length > 0 || noHelpPatterns.some((pattern) => pattern.test(text))) return 'NO_HELP';
+  if (noHelpPatterns.some((pattern) => pattern.test(text))) return 'NO_HELP';
   return 'UNDETERMINED';
 }
 
@@ -1189,8 +1190,9 @@ function strategyFor(routing: TriageRouting, intent: UserIntent, gaps: string[],
   if (routing === 'PROFESSIONAL_REFERRAL') return '说明普通成长支持边界，提供合适的专业求助方向，不把 AI 结论当作诊断';
   if (routing === 'HUMAN_MENTOR') return '先做阶段性镜像和前端导诊摘要，说明为什么真人更适合，不再进入 D3 深度探索';
   if (intent === 'WANTS_COMFORT') return '具体回应用户已表达的处境，先陪伴和倾听，不急着给建议';
-  if (assessment.needed) return `短镜像后说明测评用途，推荐${assessment.recommended_tool}，明确它只是辅助参考，不是诊断`;
   if (selected === 'PROVIDE_HELP') return '用户明确要帮助时，基于已知事实给一个低负担、可选择的支持方向或单一步骤；不输出长计划，不用问题收尾';
+  if (selected === 'REFRAME') return '基于用户当前表达提供一个有依据、可纠正的新视角，不替用户下结论；本轮不强行追问';
+  if (assessment.needed) return `短镜像后说明测评用途，推荐${assessment.recommended_tool}，明确它只是辅助参考，不是诊断`;
   if (gaps.length) return `短镜像后只推进一个最高价值缺口：${gaps[0]}`;
   if (selected === 'EMPATHIZE') return '用具体、克制的语言接住用户，不急着追问或给结论';
   if (selected === 'MIRROR') return '镜像用户已经说出的事实和感受，避免加入未经确认的解释';
