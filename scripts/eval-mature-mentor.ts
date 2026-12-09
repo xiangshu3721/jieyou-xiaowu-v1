@@ -506,7 +506,7 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
           },
         });
       }
-      results.push({ id: scenario.id, focus: scenario.focus, turns });
+      results.push({ id: scenario.id, focus: scenario.focus, prefill: scenario.prefill || [], turns });
       console.log(`${variant}:${scenario.id}: ${turns.length} turns saved`);
     }
     if (!mockIssueRegression && modelRequestCount !== selectedTurnCount) {
