@@ -139,7 +139,7 @@ describe('结构化 AI 输出校验', () => {
   });
 
   it('D11.6：模型降级时，“然后呢”也返回新理解，不退回问诊式提问', () => {
-    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
     const analysis = analyzeConversation('然后呢', context, { userTurnCount: 5 });
     expect(analysis.primary_response_strategy).toBe('CONTINUE');
     const reply = fallbackReply(analysis, {
