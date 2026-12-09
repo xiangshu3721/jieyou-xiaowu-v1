@@ -530,6 +530,70 @@ describe('worker handler API 契约', () => {
     expect(medicationBody.diagnostics.codes).toContain('MODEL_PLAIN_TEXT_ACCEPTED');
   });
 
+  it('D11.8：真正的 Handler 将上一条 AI 回复传入续接规则，本轮不再追问', async () => {
+    const issueId = 'issue-d118-real-chain';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(
+      '工作确实有两层压力：实际任务量和想到要全部完成时的压迫感。先把它们分开看，会比全归结成自己不够努力更清楚。你想先说哪部分？',
+    ));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '其实会感觉任务量很大很重', issueId },
+        { role: 'assistant', content: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。', issueId },
+        { role: 'user', content: '然后呢', issueId },
+      ],
+    }), baseEnv);
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({
+      routing: 'AI_SUPPORT',
+      primary_response_strategy: 'CONTINUE',
+      ask_question: false,
+      next_question: null,
+    });
+    expect(body.reply).toContain('实际任务量');
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.8：上一条 AI 若是问题或属于其他 Issue，不错误进入 CONTINUE', async () => {
+    const issueId = 'issue-d118-asking';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('你先说说目前最卡的一个具体任务。'));
+    const asked = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '我有一堆工作压着', issueId },
+        { role: 'assistant', content: '你现在最想弄清什么？', issueId },
+        { role: 'user', content: '然后呢', issueId },
+      ],
+    }), baseEnv);
+    expect(asked.status).toBe(200);
+    expect((await json(asked)).analysis.primary_response_strategy).not.toBe('CONTINUE');
+
+    const oldIssueId = 'issue-d118-other';
+    const currentId = 'issue-d118-current';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('我们先看你最近最想弄清的具体情况。'));
+    const isolated = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: currentId,
+      issue: { issue_id: currentId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      issues: [
+        { issue_id: oldIssueId, status: 'PAUSED', topic_tags: ['RELATIONSHIP'], handoff_offered: false, handoff_state: 'NOT_READY' },
+        { issue_id: currentId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      ],
+      messages: [
+        { role: 'user', content: '和伴侣有矛盾', issueId: oldIssueId },
+        { role: 'assistant', content: '这是一个需要慢慢看清的关系问题。', issueId: oldIssueId },
+        { role: 'user', content: '最近工作很乱', issueId: currentId },
+        { role: 'user', content: '然后呢', issueId: currentId },
+      ],
+    }), baseEnv);
+    expect(isolated.status).toBe(200);
+    expect((await json(isolated)).analysis.primary_response_strategy).not.toBe('CONTINUE');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('P0：当前 Issue 的用药背景覆盖省略主语决策，且不跨 Issue 串线', async () => {
     const issueId = 'issue-medication-context';
     const firstText = '我在服用抗抑郁药。';
