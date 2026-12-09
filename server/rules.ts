@@ -138,7 +138,14 @@ const progressPatterns = [
 // NO_HELP：用户明确说当前帮助没用或不是在帮自己
 const noHelpPatterns = [
   /(?:这|你|这些|这样)(?:对|给|帮).{0,4}(?:我|自己).{0,4}(?:没什么|没有|没啥|完全没有)(?:帮助|用|效果|意义)/,
-  /你(?:一直|总在|总是)(?:问|重复|追问).{0,8}(?:相同|一样的|同样的)/,
+  /你(?:一直|总在|总是|不停地?)(?:问|重复|追问).{0,10}(?:相同|一样的|同样的|问题|我)/,
+  /(?:重复|复述|复读).{0,10}(?:我的话|我说的|我刚才|我前面)/,
+  /(?:没有|没什么|没太多|缺少).{0,8}(?:启发|新视角|新东西|新发现)/,
+  /(?:像|感觉像|有点像).{0,8}(?:去医院看病|看病|问诊|问病)/,
+  /问诊感|像在问诊|像问诊/,
+  /(?:我|有点|感觉|现在|这段对话).{0,8}(?:聊不动了|聊不下去|聊不下去了|聊死了|聊死了)/,
+  /(?:共情|理解|接住).{0,6}(?:少了一点|不足|不够|太少)/,
+  /(?:这段对话|跟你|和你|你).{0,10}(?:没|没有|缺少).{0,8}(?:推进|启发|新东西)/,
   /不是(?:我)?想解决(?:的)?(?:事|问题|事)/,
   /你(?:说|给|建议)的(?:都)?(?:不|没)(?:适合|对口|相关|是.{0,6}问题)/,
   /感觉(?:越聊|越说|越.{0,4}(?:焦虑|烦|乱|迷茫))/,
@@ -971,9 +978,13 @@ export function selectDialogueStrategy(input: {
   latestText?: string;
   responseGoal?: string;
   explicitAssessmentRequest?: boolean;
+  helpProgress?: import('../src/shared.js').HelpProgressSignal;
 }): DialogueStrategy {
   if (input.routing === 'SAFETY_SUPPORT') return 'EMPATHIZE';
   if (input.routing === 'HUMAN_MENTOR') return 'HANDOFF';
+  // D11.4：明确求助优先于一般澄清；用户反馈无帮助时先承认并改变方式。
+  if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) return 'PROVIDE_HELP';
+  if (input.helpProgress === 'NO_HELP') return 'REFRAME';
   if (input.intent === 'WANTS_COMFORT') return 'EMPATHIZE';
   // JTBD-02B P1-C/D3：结束意愿优先于普通测评/探索/追问
   if (input.intent === 'WANTS_END') return 'MIRROR';
@@ -988,11 +999,6 @@ export function selectDialogueStrategy(input: {
   // 用户仅在询问是否需要专业帮助时不把问询当成同意测评/预约。
   if (latestText && professionalPatterns.some((pattern) => pattern.test(latestText)) && isUndecidedHumanHelpQuestion(latestText)) {
     return 'MIRROR';
-  }
-  // 当前明确想知道下一步时，不能被历史上下文自动命中的测评候选抢占；
-  // 只有用户本轮明确邀请测评，才允许 ASSESSMENT 成为主要动作。
-  if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) {
-    return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
   }
   if (input.routing === 'AI_SUPPORT' && input.openQuestionRequested && !input.explicitAssessmentRequest && isExplicitPerspectiveRequest(latestText)) return 'REFRAME';
   if (input.assessment.needed) return 'ASSESSMENT';
@@ -1175,6 +1181,7 @@ function strategyFor(routing: TriageRouting, intent: UserIntent, gaps: string[],
   if (intent === 'WANTS_COMFORT') return '具体回应用户已表达的处境，先陪伴和倾听，不急着给建议';
   if (assessment.needed) return `短镜像后说明测评用途，推荐${assessment.recommended_tool}，明确它只是辅助参考，不是诊断`;
   if (selected === 'PROVIDE_HELP') return '直接给一个眼下可执行的支持，不用固定提问收尾';
+  if (selected === 'REFRAME') return '承认当前回应没有带来帮助，具体接住用户反馈；停止追问，换一个有价值的新视角或留白，不辩解、不复述';
   if (gaps.length) return `短镜像后只推进一个最高价值缺口：${gaps[0]}`;
   if (selected === 'EMPATHIZE') return '用具体、克制的语言接住用户，不急着追问或给结论';
   if (selected === 'MIRROR') return '镜像用户已经说出的事实和感受，避免加入未经确认的解释';
@@ -1217,6 +1224,7 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   const complexity = determineComplexity(text, topics, problemMap, safety);
   const sufficiency = diagnosticSufficiency(problemMap, safety);
   const supportFeedback = /没用|没什么用|没帮助|更焦虑|不太有用|不适合/.test(text) ? '用户反馈当前帮助效果不足' : null;
+  const helpProgress = detectHelpProgress(text);
   const handoffReady = shouldOfferHuman(text, intent, complexity, problemMap, sufficiency, supportFeedback);
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
@@ -1225,7 +1233,7 @@ function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: strin
   if (routing === 'HUMAN_MENTOR') return 'HANDOFF';
   if (intent === 'WANTS_END') return 'MIRROR';
   if (intent === 'WANTS_COMFORT') return 'LISTEN';
-  if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest) return gaps.length ? 'CLARIFY' : 'MIRROR';
+  if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest) return 'HELP';
   if (assessment.needed) return 'ASSESSMENT';
   if (intent === 'WANTS_ACTION') return gaps.length ? 'CLARIFY' : 'MIRROR';
   if (intent === 'VENTING') return supportFeedback ? 'MIRROR' : 'LISTEN';
@@ -1319,12 +1327,13 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || safety !== 'NO_SIGNAL_DETECTED'
     || intent === 'WANTS_COMFORT'
     || intent === 'WANTS_END'
+    || helpProgress === 'NO_HELP'
     || unrequestedCorrection
     || unrequestedSelfInsight
     || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
     || explicitStopControl;
   const openQuestionRequested = !hardNoQuestionBoundary;
-  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest });
+  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest, helpProgress });
   const askQuestion = !hardNoQuestionBoundary
     && !handoffReady
     && responseGoal !== 'HANDOFF'
@@ -1405,7 +1414,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
     asked_questions: understanding.asked_questions,
     primary_response_strategy: primaryResponseStrategy,
     question_value: questionValue,
-    help_progress: detectHelpProgress(text),
+    help_progress: helpProgress,
   };
 }
 
