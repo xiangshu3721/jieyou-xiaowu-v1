@@ -88,3 +88,7 @@ Issue #59 在 2026-11-29 记录过真实生产体验反馈：
 - `ai/naturalness-rules.md`
 - `docs/product/dialogue-v3/D11-open-question-quality.md`
 
+
+## 八、自动化质量门禁说明
+
+GitHub Quality Gate 只验证 TypeScript、规则/Handler 测试、前端与 CloudBase/Pages 构建及 Staging 安全约束。即使全部通过，也只能证明本轮实现和构建没有破坏已覆盖的确定性合同；不能证明 DeepSeek 实际提问自然，也不能替代导师盲评。真实模型与导师评审仍保持 `NOT_TESTED`，直到另行授权并执行隔离评测。
