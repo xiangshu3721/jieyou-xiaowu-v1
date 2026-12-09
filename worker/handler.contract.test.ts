@@ -493,8 +493,8 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const actionBody = await json(action);
     expect(action.status).toBe(200);
-    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false, routing: 'AI_SUPPORT' });
-    expect(actionBody.reply).not.toBe(actionReply);
+    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', ask_question: false, no_more_questions: false, routing: 'AI_SUPPORT' });
+    expect(actionBody.reply).toBe(actionReply);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -1310,8 +1310,9 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const b = await json(r);
     expect(b.analysis.user_intent).toBe('WANTS_ACTION');
-    expect(b.analysis.response_goal).toBe('CLARIFY');
-    expect(b.analysis.primary_response_strategy).not.toBe('PROVIDE_HELP');
+    expect(b.analysis.response_goal).toBe('HELP');
+    expect(b.analysis.primary_response_strategy).toBe('PROVIDE_HELP');
+    expect(b.analysis.ask_question).toBe(false);
   });
 
   it('JTBD-02B 收尾：明确探索 → WANTS_CLARITY + CLARIFY_FACT', async () => {
@@ -1604,7 +1605,7 @@ describe('worker handler API 契约', () => {
     expect(b2.analysis.current_issue_id).toBe('issue-closed-recovery');
   });
 
-  it('连续普通对话在解析失败时回应求助和追问，不重复固定兜底', async () => {
+  it('连续普通对话在解析失败时提供求助回应，不强制追问或重复固定兜底', async () => {
     fetchMock
       .mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'))
       .mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'));
@@ -1614,7 +1615,9 @@ describe('worker handler API 契约', () => {
       messages: [{ role: 'user', content: '工作压力很大怎么办？', issueId: 'issue-continuity' }],
     }), baseEnv);
     expect(helpResponse.status).toBe(200);
-    expect((await json(helpResponse)).reply).toMatch(/[？?]/);
+    const helpBody = await json(helpResponse);
+    expect(helpBody.reply).not.toMatch(/[？?]/);
+    expect(helpBody.reply).toMatch(/最占精力|今天必须完成/);
 
     const response = await handleApi(request('/api/chat', 'POST', {
       currentIssueId: 'issue-continuity',
@@ -1644,7 +1647,8 @@ describe('worker handler API 契约', () => {
     const body = await json(response);
 
     expect(response.status).toBe(200);
-    expect(body.reply).toMatch(/[？?]/);
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.reply).toMatch(/最占精力|今天必须完成/);
     expect(body.reply).not.toMatch(/预约|真人|导师/);
   });
 
