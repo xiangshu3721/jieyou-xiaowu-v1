@@ -1349,7 +1349,6 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const askQuestion = !hardNoQuestionBoundary
     && !handoffReady
     && responseGoal !== 'HANDOFF'
-    && responseGoal !== 'HELP'
     && responseGoal !== 'ASSESSMENT'
     && Boolean(nextQuestionCandidate)
     && ['CLARIFY_FACT', 'QUANTIFY', 'CLARIFY_GOAL'].includes(primaryResponseStrategy)
