@@ -331,7 +331,7 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (!withoutOffer) return fallbackReply(analysis, context);
     reply = withoutOffer;
   }
-  if (analysis?.routing === 'AI_SUPPORT' && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
+  if (analysis?.routing === 'AI_SUPPORT' && analysis.user_intent !== 'WANTS_ACTION' && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
   if (analysis?.routing === 'AI_SUPPORT'
     && !analysis.no_more_questions
     && /(?:你都不问|倒是问|可以问)/.test(context.latestUserMessage || '')
@@ -472,6 +472,32 @@ function practicalFallback(analysis: ConversationAnalysis, contextText: string) 
   return '你很想赶紧找到一个办法，这份着急本身也在说明，这件事已经让你撑得很累了。';
 }
 
+function practicalHelpFallback(analysis: ConversationAnalysis, contextText: string) {
+  if (isWorkSituation(analysis, contextText) && /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重/.test(contextText)) {
+    return '先别把所有任务一起扛在脑子里。把眼前的事分成“今天必须完成”和“可以延后或需要协调”两类，先处理最有时限的一件；如果每件都必须今天完成，就先和负责人确认优先级。';
+  }
+  if (isWorkSituation(analysis, contextText)) {
+    return '可以先把要谈的事收窄成一个具体事实和一个明确请求：说明当前任务或要求、它造成的影响，再请对方确认优先级或完成标准。';
+  }
+  if (/困|睡|疲惫|累/.test(contextText)) {
+    return '先别急着把状态归结为自律问题。可以先留意近几天的睡眠时长、白天最困的时段和它对生活的影响；如果困倦持续或明显影响日常，找医生评估会更稳妥。';
+  }
+  return '先别急着一次解决全部问题。把眼前最影响你的那一件单独拎出来，找一个今天能尝试、风险较低的小动作；先看它能不能让情况松动一点，再决定下一步。';
+}
+
+function feedbackFallback(latestUserMessage: string) {
+  if (/共情|理解|接住|听见/.test(latestUserMessage)) {
+    return '这个反馈我收到了。刚才我更像在归纳信息，没有充分接住你的感受。我先不追问，会直接回应你已经说过的处境。';
+  }
+  if (/问诊|看病|医院|不停问|一直问|追问|提问/.test(latestUserMessage)) {
+    return '你说得对，刚才的交流太像连续问诊了。我先停下追问，直接回应你已经说过的内容。';
+  }
+  if (/重复|复述|复读/.test(latestUserMessage)) {
+    return '你说得对，刚才我主要是在换句话重复你的意思，没有带来新的理解。我不再复述，换一种有实际价值的回应。';
+  }
+  return '这个反馈我收到了。刚才的回应没有把对话往前推进，我先不追问，也不再重复总结，换一种方式回应你。';
+}
+
 function challengeFallback(analysis: ConversationAnalysis, options: ReplyContext, contextText: string) {
   const previousReply = latestAssistantReply(options.recentAssistantReplies);
   const declinesAdvice = explicitlyDeclinesAdvice(options.latestUserMessage || '');
@@ -510,6 +536,8 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
     if (isMedicationDecisionRequest(latestUserMessage, options.issueUserContext || '')) return medicationBoundaryReply;
     return '这件事可能需要合格的专业人员进一步评估和支持。我可以先帮你把当前困扰整理清楚，但不会替代医疗、心理、法律或金融专业意见。';
   }
+  if (analysis.user_intent === 'WANTS_ACTION') return practicalHelpFallback(analysis, userContext);
+  if (analysis.help_progress === 'NO_HELP') return feedbackFallback(latestUserMessage);
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
   if (analysis.user_intent === 'WANTS_CLARITY' && analysis.reply_length === 'SHORT' && /焦虑|难受|压力大|低落|紧张/.test(latestUserMessage)) {
     return '听起来这阵子的焦虑一直在缠着你。你愿意先说说，它通常在什么情境下最明显吗？';
