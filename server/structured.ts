@@ -323,6 +323,13 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
   if (analysis?.routing === 'AI_SUPPORT' && !analysis.no_more_questions) {
     reply = retainSingleQuestion(reply, analysis);
   }
+  // CONTINUE 是本轮明确的推进请求：不能让模型追加问号又退回问诊。
+  // 优先保留已有的有效陈述；只有整段全是问题时才按上下文降级。
+  if (analysis?.primary_response_strategy === 'CONTINUE') {
+    const advanced = removeQuestions(reply);
+    if (!advanced) return fallbackReply(analysis, { ...context, allowQuestion: false });
+    reply = advanced;
+  }
   if (analysis && !analysis.show_booking_button && analysis.user_intent !== 'WANTS_HUMAN' && /真人|导师|预约|人工|分配/.test(reply)) {
     // A declined user may naturally say “不预约也可以继续聊”. Do not replace
     // that whole response merely because it mentions human support; only
