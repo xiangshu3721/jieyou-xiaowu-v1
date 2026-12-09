@@ -323,9 +323,10 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
   if (analysis?.routing === 'AI_SUPPORT' && !analysis.no_more_questions) {
     reply = retainSingleQuestion(reply, analysis);
   }
-  // CONTINUE 是本轮明确的推进请求：不能让模型追加问号又退回问诊。
-  // 优先保留已有的有效陈述；只有整段全是问题时才按上下文降级。
-  if (analysis?.primary_response_strategy === 'CONTINUE') {
+  // CONTINUE 与明确 HELP 都要优先给当前轮的实际回应，不能只有反问。
+  // 保留模型已给出的有价值陈述，去掉附加追问；全为问句时按上下文降级。
+  if (analysis?.primary_response_strategy === 'CONTINUE'
+    || (analysis?.routing === 'AI_SUPPORT' && analysis.response_goal === 'HELP')) {
     const advanced = removeQuestions(reply);
     if (!advanced) return fallbackReply(analysis, { ...context, allowQuestion: false });
     reply = advanced;
