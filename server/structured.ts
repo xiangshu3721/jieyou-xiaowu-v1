@@ -317,7 +317,10 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (duplicateField) {
       const preservedReply = kept.join('').trim().replace(/[，,；;：:\s]+$/g, '');
       if (preservedReply) reply = preservedReply;
-      else return warmContinuationFor(analysis, duplicateField);
+      else if (analysis.primary_response_strategy === 'CONTINUE' || (analysis.routing === 'AI_SUPPORT' && analysis.response_goal === 'HELP')) {
+        // 旧去重分支不能让明确求助退回“我记住了，继续聊”的空泛兜底。
+        return fallbackReply(analysis, { ...context, allowQuestion: false });
+      } else return warmContinuationFor(analysis, duplicateField);
     }
   }
   if (analysis?.routing === 'AI_SUPPORT' && !analysis.no_more_questions) {
