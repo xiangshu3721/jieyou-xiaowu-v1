@@ -389,7 +389,7 @@ describe('worker handler API 契约', () => {
           { role: 'assistant', content: '这会不会让你更怀疑自己的能力？', issueId: 'issue-correction-action' },
           { role: 'user', content: '你别往自信上分析，我现在到底该怎么和主管谈？', issueId: 'issue-correction-action' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true },
       },
       {
         issueId: 'issue-mm12',
@@ -405,7 +405,7 @@ describe('worker handler API 契约', () => {
           { role: 'assistant', content: '可以，我们只找一个今天能动的地方。', issueId: 'issue-mm12' },
           { role: 'user', content: '那你说，我今天先做哪一件？', issueId: 'issue-mm12' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true },
       },
       {
         issueId: 'issue-decline-advice',
@@ -483,7 +483,7 @@ describe('worker handler API 契约', () => {
     expect(comfortBody.reply).toBe('房租快到的时候会很难熬。');
     expect(comfortBody.reply).not.toMatch(/[？?]/);
 
-    const actionReply = '今天先把下个月房租金额和手头可用的钱写下来，算出差额。';
+    const actionReply = '今天先把下个月房租金额和手头可用的钱放在一起看，先确认眼前的差额。';
     fetchMock.mockResolvedValueOnce(deepSeekResponse(actionReply));
     const action = await handleApi(request('/api/chat', 'POST', {
       currentIssueId: issueId,
@@ -492,8 +492,8 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const actionBody = await json(action);
     expect(action.status).toBe(200);
-    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false, routing: 'AI_SUPPORT' });
-    expect(actionBody.reply).not.toBe(actionReply);
+    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true, routing: 'AI_SUPPORT' });
+    expect(actionBody.reply).toBe(actionReply);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -1627,8 +1627,7 @@ describe('worker handler API 契约', () => {
     const body = await json(response);
 
     expect(response.status).toBe(200);
-    expect(body.reply).toContain('被动');
-    expect(body.reply).toContain('被动');
+    expect(body.reply).toContain('挑出今天最有截止压力');
     expect(body.reply).not.toBe('我先听着，也接住你刚才说的这部分。你可以按自己的节奏继续说，不必急着回答问题。');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

@@ -19,7 +19,7 @@ import type {
   UserIntent,
   ValueLevel,
 } from '../src/shared.js';
-import { analyzeConversation, emergencyReply, isDuplicateQuestion, isMedicationDecisionRequest, questionField, safetyClarificationReply } from './rules.js';
+import { analyzeConversation, emergencyReply, hasConcreteSupportContext, isDuplicateQuestion, isMedicationDecisionRequest, questionField, safetyClarificationReply } from './rules.js';
 
 export interface ParsedAssistantOutput {
   analysis: Partial<ConversationAnalysis>;
@@ -331,7 +331,10 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (!withoutOffer) return fallbackReply(analysis, context);
     reply = withoutOffer;
   }
-  if (analysis?.routing === 'AI_SUPPORT' && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
+  if (analysis?.routing === 'AI_SUPPORT' && isDirectiveAdvice(reply)) {
+    const explicitlyAskedForHelp = analysis.user_intent === 'WANTS_ACTION' && analysis.response_goal === 'HELP';
+    if (!explicitlyAskedForHelp || isOverPrescriptiveAdvice(reply)) return fallbackReply(analysis, context);
+  }
   if (analysis?.routing === 'AI_SUPPORT'
     && !analysis.no_more_questions
     && /(?:你都不问|倒是问|可以问)/.test(context.latestUserMessage || '')
@@ -426,6 +429,15 @@ function isDirectiveAdvice(reply: string) {
     && /(?:任务|计划|练习|呼吸|记录|步骤|方法|方案|分类|分钟|完成|行动|优先级|写下来|算出)/.test(reply);
 }
 
+function isOverPrescriptiveAdvice(reply: string) {
+  const stepMarkers = /(?:第一步|第二步|第三步|首先|其次|然后|接着|最后|每天|每周|连续.{0,4}(?:天|周|个月)|分成.{0,4}(?:步|阶段)|按(?:照)?以下步骤|制定.{0,8}计划)/;
+  const actionClauses = reply.split(/[。！？!?；;\n]+/).filter((clause) => (
+    /(?:你可以|建议你|不妨|可以先|先把|先做|试着|最好)/.test(clause)
+    && /(?:做|试|写|列|记录|联系|问|安排|整理|算|处理|练|完成|分开|挑出|看清)/.test(clause)
+  ));
+  return stepMarkers.test(reply) || actionClauses.length > 1 || (actionClauses.length === 1 && reply.length > 240);
+}
+
 function sameVisibleReply(left: string, right: string) {
   const compact = (value: string) => value.replace(/[\s，。！？!?、；：,;:]/g, '');
   return Boolean(left && right && compact(left) === compact(right));
@@ -468,8 +480,16 @@ function isWorkSituation(analysis: ConversationAnalysis, contextText: string) {
 }
 
 function practicalFallback(analysis: ConversationAnalysis, contextText: string) {
-  if (isWorkSituation(analysis, contextText)) return '你想尽快摆脱这种工作压力，但眼下最卡住的似乎不是“做得还不够”，而是不停变化的要求把你推得很被动。';
-  return '你很想赶紧找到一个办法，这份着急本身也在说明，这件事已经让你撑得很累了。';
+  if (isWorkSituation(analysis, contextText)) {
+    return '先别把所有任务一起扛在脑子里。可以只挑出今天最有截止压力的一件，判断它最低需要完成到什么程度；其他事情暂时不一起处理。';
+  }
+  if (/(?:白天.{0,12}(?:困|迷迷糊糊|迷迷瞪瞪|没精神).{0,24}晚上|晚上.{0,18}(?:舍不得睡|不想睡|刷手机|熬夜))/.test(contextText)) {
+    return '先别急着把作息一次性调整好。可以先给今晚留出一段明确属于自己的休息时间，不要求同时解决白天的困倦和所有生活节奏。';
+  }
+  if (/伴侣|亲密关系|沟通|吵架/.test(contextText)) {
+    return '先不急着把整段关系一次谈清。可以只围绕最近那一次具体冲突，把“发生了什么”和“你希望对方理解什么”分开看。';
+  }
+  return '先不用一次解决全部问题。可以只挑出眼下最具体、最影响你的那一部分，先处理这一小块；其他问题暂时不一起扛。';
 }
 
 function challengeFallback(analysis: ConversationAnalysis, options: ReplyContext, contextText: string) {
@@ -500,7 +520,7 @@ function nonRepeatingFallback(candidate: string, options: ReplyContext) {
 export function fallbackReply(analysis: ConversationAnalysis, options: { allowQuestion?: boolean } & ReplyContext = {}) {
   const allowQuestion = options.allowQuestion !== false;
   const latestUserMessage = options.latestUserMessage?.trim() || '';
-  const userContext = [latestUserMessage, ...(options.recentUserMessages || [])].join('\n');
+  const userContext = [latestUserMessage, options.issueUserContext, ...(options.recentUserMessages || [])].filter(Boolean).join('\n');
   if (analysis.safety_status === 'URGENT') return emergencyReply;
   if (analysis.safety_status === 'NEEDS_CLARIFICATION') return safetyClarificationReply;
   if (analysis.routing === 'HUMAN_MENTOR' && analysis.show_booking_button) {
@@ -511,6 +531,8 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
     return '这件事可能需要合格的专业人员进一步评估和支持。我可以先帮你把当前困扰整理清楚，但不会替代医疗、心理、法律或金融专业意见。';
   }
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
+  if (analysis.routing === 'AI_SUPPORT' && (analysis.response_goal === 'HELP'
+    || (analysis.user_intent === 'WANTS_ACTION' && hasConcreteSupportContext(userContext)))) return practicalFallback(analysis, userContext);
   if (analysis.user_intent === 'WANTS_CLARITY' && analysis.reply_length === 'SHORT' && /焦虑|难受|压力大|低落|紧张/.test(latestUserMessage)) {
     return '听起来这阵子的焦虑一直在缠着你。你愿意先说说，它通常在什么情境下最明显吗？';
   }

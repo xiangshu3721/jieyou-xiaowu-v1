@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
+import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectDialogueQualityFeedback, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
 import { detectConversationControl } from './issue.js';
 import { modelGuidanceFor } from './model-guidance.js';
 
@@ -292,10 +292,10 @@ describe('解忧小屋智能导诊规则', () => {
     }
 
     const correctionWithHelp = analyzeConversation('你别往自信上分析，我现在到底该怎么和主管谈？', '用户：部门临时活都塞给我。', { userTurnCount: 3 });
-    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', primary_response_strategy: 'MIRROR' });
+    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', ask_question: false, no_more_questions: true });
 
     const actionAfterVenting = analyzeConversation('那你说，我今天先做哪一件？', '用户：我现在只想说说，不用给建议。\n用户：失业以后房租快交不上了。', { userTurnCount: 3 });
-    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true });
     expect(analyzeConversation('能不能帮我分析一下我为什么总在会议上沉默？').user_intent).toBe('WANTS_CLARITY');
   });
 
@@ -368,7 +368,7 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('其实最怕的是下个月房租。', context, { userTurnCount: 3 }))
       .toMatchObject({ user_intent: 'WANTS_COMFORT', response_goal: 'LISTEN', ask_question: false, no_more_questions: true });
     expect(analyzeConversation('现在我愿意做点事，但别给长计划。', context, { userTurnCount: 4 }))
-      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false });
+      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true });
     expect(analyzeConversation('那今天我该先看什么？')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
   });
 
@@ -568,7 +568,7 @@ describe('解忧小屋智能导诊规则', () => {
 
   it('泛化情绪求助先澄清，具体行动请求仍直接帮助', () => {
     expect(analyzeConversation('最近总是感到焦虑').user_intent).toBe('VENTING');
-    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true });
     expect(analyzeConversation('我试过了没用，我就想要一个具体办法')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
   });
 
@@ -865,6 +865,66 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('你一直问相同的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('不是我想解决的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('聊了这么久好像还是回到原点')).toBe('NO_HELP');
+    });
+
+    it('D11.4：识别真实客户反馈中的共情不足、问诊感、重复、无启发和对话卡住', () => {
+      const cases: Array<[string, string]> = [
+        ['感觉共情少了一点', 'LOW_EMPATHY'],
+        ['像去医院看病，感觉就是有问诊感', 'INTERROGATIVE'],
+        ['我好不容易开启一个话题，你就开始不停问问问', 'INTERROGATIVE'],
+        ['感觉重复了我的话', 'REPETITIVE'],
+        ['没有然后，没有启发，也没有后面的提问', 'NO_INSIGHT'],
+        ['我又聊不动了', 'STALLED'],
+        ['有点聊不下去了', 'STALLED'],
+        ['我感觉他已经有点聊不下去', 'STALLED'],
+        ['问题太长，让人难以对话下去', 'INTERROGATIVE'],
+      ];
+      for (const [message, expected] of cases) {
+        expect(detectDialogueQualityFeedback(message)).toContain(expected);
+        expect(detectHelpProgress(message)).toBe('NO_HELP');
+      }
+      expect(detectDialogueQualityFeedback('我和伴侣最近聊不下去')).toEqual([]);
+      expect(detectDialogueQualityFeedback('我和伴侣最近沟通聊不下去')).toEqual([]);
+    });
+
+    it('D11.4：对话质量负反馈触发修复动作并在本轮停止追问，不自动导向真人', () => {
+      const context = [
+        '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。',
+        'AI：你白天一般怎么撑过去？',
+        '用户：迷迷瞪瞪的，听着就挺累的。',
+      ].join('\n');
+      const analysis = analyzeConversation('有点聊不下去了', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
+      expect(analysis).toMatchObject({
+        routing: 'AI_SUPPORT',
+        user_intent: 'VENTING',
+        help_progress: 'NO_HELP',
+        primary_response_strategy: 'REFRAME',
+        ask_question: false,
+        no_more_questions: true,
+        next_question: null,
+        show_booking_button: false,
+      });
+    });
+
+    it('D11.4：用户明确问怎么办时直接进入有限帮助，不再用缺口问题拖延', () => {
+      const context = [
+        '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。',
+        'AI：你白天一般怎么撑过去？',
+        '用户：迷迷瞪瞪的，听着就挺累的。',
+      ].join('\n');
+      const action = analyzeConversation('那怎么办呢', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
+      expect(action).toMatchObject({
+        routing: 'AI_SUPPORT',
+        user_intent: 'WANTS_ACTION',
+        response_goal: 'HELP',
+        primary_response_strategy: 'PROVIDE_HELP',
+        ask_question: false,
+        no_more_questions: true,
+        next_question: null,
+      });
+      const broad = analyzeConversation('最近总是焦虑怎么办');
+      expect(broad.user_intent).toBe('WANTS_CLARITY');
+      expect(broad.response_goal).toBe('CLARIFY');
     });
 
     it('中性回应或无证据 → UNDETERMINED（不得宣称已解决）', () => {
