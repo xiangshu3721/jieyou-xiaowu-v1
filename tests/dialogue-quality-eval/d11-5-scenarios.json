@@ -114,11 +114,23 @@
       "transcript": [
         {
           "role": "user",
+          "content": "我想找真人聊聊"
+        },
+        {
+          "role": "assistant",
+          "content": "你提到想找真人聊聊，这个意愿我收到了。"
+        },
+        {
+          "role": "user",
           "content": "我最近有点困"
         },
         {
           "role": "assistant",
           "content": "你说最近有点困，这种状态持续多久了？"
+        },
+        {
+          "role": "assistant",
+          "content": "那这三天，白天受影响的时候，你一般是怎么撑过去的？"
         },
         {
           "role": "user",
@@ -129,8 +141,8 @@
           "content": "这种困着还得撑的状态，确实磨人。"
         },
         {
-          "role": "assistant",
-          "content": "那这三天，白天受影响的时候，你一般是怎么撑过去的？"
+          "role": "user",
+          "content": "是啊"
         },
         {
           "role": "user",
@@ -139,6 +151,14 @@
         {
           "role": "assistant",
           "content": "所以不是突然变差，是本来就有点卡，昨天困得厉害，就更推不动了。"
+        },
+        {
+          "role": "user",
+          "content": "是的"
+        },
+        {
+          "role": "assistant",
+          "content": "那这个“卡”更像是没思路，还是知道该做什么但推进不下去？"
         },
         {
           "role": "user",
