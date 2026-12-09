@@ -1225,7 +1225,6 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   const complexity = determineComplexity(text, topics, problemMap, safety);
   const sufficiency = diagnosticSufficiency(problemMap, safety);
   const supportFeedback = /没用|没什么用|没帮助|更焦虑|不太有用|不适合/.test(text) ? '用户反馈当前帮助效果不足' : null;
-  const helpProgress = detectHelpProgress(text);
   const handoffReady = shouldOfferHuman(text, intent, complexity, problemMap, sufficiency, supportFeedback);
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
@@ -1271,6 +1270,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const assessmentCandidate = chooseAssessment(allUserText, topics, complexity, problemMap.user_goal);
   const sufficiency = diagnosticSufficiency(problemMap, safety);
   const supportFeedback = /没用|没什么用|没帮助|更焦虑|不太有用|不适合/.test(text) ? '用户反馈当前帮助效果不足' : null;
+  const helpProgress = detectHelpProgress(text);
   const preliminaryHandoffReady = safety === 'NO_SIGNAL_DETECTED'
     && (intent === 'WANTS_HUMAN' || (!handoffWasOffered && shouldOfferHuman(allUserText, intent, complexity, problemMap, sufficiency, supportFeedback, userTurnCount, text)));
   const routing = routeFor(safety, text, intent, complexity, sufficiency, assessmentCandidate, supportFeedback, preliminaryHandoffReady, contextText);
