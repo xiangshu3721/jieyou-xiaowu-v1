@@ -57,4 +57,19 @@ describe('assistant turn bubble recovery', () => {
     expect(replyPartsForDisplay({ ...assistant, replyParts: [] })).toEqual(['第一条\n\n第二条']);
     expect(replyPartsForDisplay(businessMessage('用户消息'))).toEqual(['用户消息']);
   });
+
+  it('falls back to canonical content when persisted presentation parts are malformed or stale', () => {
+    const content = '第一条完整内容。\n\n第二条完整内容。';
+    const assistant = { ...businessMessage(content), role: 'assistant' as const, replyParts: ['第一条完整内容。', '第二条完整内容。'] };
+    expect(replyPartsForDisplay({ ...assistant, replyParts: ['第一条完整内容。', null] as any })).toEqual([content]);
+    expect(replyPartsForDisplay({ ...assistant, replyParts: ['第一条完整内容。', '旧的第二条。'] })).toEqual([content]);
+    expect(replyPartsForDisplay({ ...assistant, replyParts: ['第一条完整内容。'] })).toEqual([content]);
+    expect(replyPartsForDisplay({ ...assistant, replyParts: ['第一条完整内容。', '第二条完整内容。', '第三条。', '第四条。'] })).toEqual([content]);
+  });
+
+  it('accepts persisted parts when CRLF normalization preserves the canonical reply', () => {
+    const content = '第一条。\r\n\r\n第二条。';
+    const assistant = { ...businessMessage(content), role: 'assistant' as const, replyParts: ['第一条。\r\n', '第二条。'] };
+    expect(replyPartsForDisplay(assistant)).toEqual(['第一条。', '第二条。']);
+  });
 });
