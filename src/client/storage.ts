@@ -1,4 +1,5 @@
 import type { BookingCaseSnapshot, ConversationAnalysis, IssueLifecycle, TopicCode } from '../shared.js';
+import { validatedReplyParts } from './reply-parts.js';
 
 export type LocalRole = 'user' | 'assistant';
 
@@ -175,12 +176,9 @@ export async function listMessages(sessionId = SINGLE_SESSION_ID) {
 export async function addMessage(sessionId: string, role: LocalRole, content: string, issueId?: string, options: { bookingCta?: boolean; replyParts?: string[] } = {}) {
   const now = new Date().toISOString();
   const session = await getSession(sessionId);
-  const candidateParts = role === 'assistant' && Array.isArray(options.replyParts)
-    ? options.replyParts.map((part) => part.trim()).filter(Boolean).slice(0, 3)
-    : [];
   // Presentation data must describe, never replace, the canonical turn.
-  const canonical = content.trim().replace(/\r\n?/g, '\n');
-  const replyParts = candidateParts.length && candidateParts.join('\n\n') === canonical ? candidateParts : undefined;
+  // Runtime API/IndexedDB values are untrusted even when TypeScript says string[].
+  const replyParts = role === 'assistant' ? validatedReplyParts(content, options.replyParts) : undefined;
   const message: LocalMessage = { id: id(), sessionId, role, content, createdAt: now, issueId: issueId || session?.currentIssueId || 'issue-legacy', ...(options.bookingCta === undefined ? {} : { bookingCta: options.bookingCta }), ...(replyParts?.length ? { replyParts } : {}) };
   const db = await openDb();
   const transaction = db.transaction(['messages', 'sessions'], 'readwrite');
