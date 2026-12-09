@@ -752,8 +752,14 @@ function chooseMainIssue(topics: TopicCode[], text: string) {
 
 function buildProblemMap(text: string, topics: TopicCode[], intent: UserIntent, latestText = ''): ProblemMap {
   const userSentences = sentences(text);
-  const latestCorrectionTopics = correctionPatterns.some((pattern) => pattern.test(latestText))
-    ? classifyConcern(latestText).filter((topic) => topic !== 'OTHER' && !deniedTopicsForText(latestText).includes(topic))
+  const deniedCurrentTopics = new Set(deniedTopicsForText(latestText));
+  const latestPositiveTopics = classifyConcern(latestText)
+    .filter((topic) => topic !== 'OTHER' && !deniedCurrentTopics.has(topic));
+  // An explicit topic denial plus a different topic in the same latest turn is
+  // itself a correction, even when the user does not preface it with “你理解错了”.
+  const explicitTopicCorrection = deniedCurrentTopics.size > 0 && latestPositiveTopics.length > 0;
+  const latestCorrectionTopics = correctionPatterns.some((pattern) => pattern.test(latestText)) || explicitTopicCorrection
+    ? latestPositiveTopics
     : [];
   const correctedScene = latestCorrectionTopics.length ? sentences(latestText).at(-1) : null;
   return {

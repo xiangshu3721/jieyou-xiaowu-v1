@@ -246,7 +246,7 @@ describe('结构化 AI 输出校验', () => {
     expect(onlyDuplicate).toMatch(/不重复问|记住/);
   });
 
-  it('D8-T36：普通回复最多保留一个问题，并优先结构化缺口对应的问句', () => {
+  it('D11.2：普通回复最多保留一个问题，场景探索优先，结构化缺口仅作参考', () => {
     const base = analyzeConversation('最近工作压力很大，我想把眼前的事理清楚。');
     const analysis = { ...base, next_question: '这种状态持续多久了？', ask_question: true, no_more_questions: false };
     const raw = '这件事确实不容易。你愿意多说说吗？这种状态持续多久了？你试过哪些办法？';
@@ -255,6 +255,17 @@ describe('结构化 AI 输出校验', () => {
     expect(normalized).not.toContain('你愿意多说说吗');
     expect(normalized).not.toContain('你试过哪些办法');
     expect((normalized.match(/[？?]/g) || []).length).toBe(1);
+
+    // D11 says next_question is an information-gap hint, not a mandatory questionnaire.
+    // A concrete scene question must not be discarded merely because a duration field is also open.
+    const competing = normalizeUserReply(
+      '这件事确实不容易。你现在这种状态持续多久了？工作上最近哪件事最让你觉得乱？',
+      analysis,
+    );
+    expect(competing).toContain('工作上最近哪件事最让你觉得乱？');
+    expect(competing).not.toContain('持续多久了');
+    expect(competing).toContain('这件事确实不容易。');
+    expect((competing.match(/[？?]/g) || []).length).toBe(1);
 
     const open = { ...base, next_question: null, ask_question: false, no_more_questions: false };
     const openReply = normalizeUserReply('你愿意说说吗？这件事里，哪一部分最让你想先弄清？', open);
