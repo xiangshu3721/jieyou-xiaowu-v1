@@ -405,7 +405,7 @@ describe('worker handler API 契约', () => {
           { role: 'assistant', content: '可以，我们只找一个今天能动的地方。', issueId: 'issue-mm12' },
           { role: 'user', content: '那你说，我今天先做哪一件？', issueId: 'issue-mm12' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: true },
       },
       {
         issueId: 'issue-decline-advice',
