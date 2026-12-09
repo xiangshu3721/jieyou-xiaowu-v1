@@ -795,6 +795,10 @@ export async function handleApi(request: Request, env: WorkerEnv) {
           ? [{ role: 'user' as const, content: latestText }]
           : issueMessages;
       const contextText = userContextText(analysisMessages.slice(0, -1));
+      // D11.8: 规则引擎的 contextText 只包含用户消息；单独传入紧邻的 AI 回复，
+      // 才能让“然后呢”准确进入 CONTINUE，同时不污染事实、风险和 Issue 判定。
+      const precedingTurn = analysisMessages.at(-2);
+      const precedingAssistantReply = precedingTurn?.role === 'assistant' ? precedingTurn.content : null;
       const activeSafetyStatus = resuming ? recentSafetyStatus(analysisMessages) : safetyStatus;
       const userTurnCount = resuming
         ? Math.max(targetIssue.user_turn_count ?? 0, analysisMessages.filter((message) => message.role === 'user').length - 1) + 1
@@ -819,6 +823,7 @@ export async function handleApi(request: Request, env: WorkerEnv) {
         controlIntent: resolution.control_intent,
         understanding,
         safetyStatus: activeSafetyStatus,
+        precedingAssistantReply,
       });
       let baseline = resolution.awaiting_topic ? resetForAwaitingTopic(rawBaseline, resolution.previous_issue_id) : annotateAnalysis(rawBaseline, resolution);
       if (resolution.control_intent === 'DECLINE_HANDOFF' || (resolution.issue_action !== 'CREATE_NEW' && targetIssue.handoff_state === 'DECLINED' && resolution.control_intent !== 'ACCEPT_HANDOFF')) baseline = applyDeclinedHandoff(baseline);
