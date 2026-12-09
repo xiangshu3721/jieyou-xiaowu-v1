@@ -61,8 +61,38 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(anchor).not.toContain('领导反复改要求');
   });
 
+  it('D11.4：用户明确问怎么办时先给帮助，本轮不再用追问替代回答', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const latest = '那怎么办呢？';
+    const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
+    const guidance = modelGuidanceFor(analysis, latest);
+
+    expect(analysis).toMatchObject({
+      user_intent: 'WANTS_ACTION',
+      response_goal: 'HELP',
+      primary_response_strategy: 'PROVIDE_HELP',
+      ask_question: false,
+    });
+    expect(guidance.open_question_allowed).toBe(false);
+    expect(guidance.question_anchor).toBeNull();
+    expect(guidance.autonomy_boundary).toContain('先基于已知事实给一个具体');
+  });
+
+  it('D11.4：用户反馈重复、问诊或缺少启发时，模型本轮停止追问', () => {
+    for (const latest of ['我又聊不动了', '就是感觉重复了我的话', '没有启发', '像在问诊']) {
+      const analysis = analyzeConversation(latest, '用户：我最近工作压力很大。', { userTurnCount: 4 });
+      const guidance = modelGuidanceFor(analysis, latest);
+      expect(analysis.help_progress).toBe('NO_HELP');
+      expect(guidance.open_question_allowed).toBe(false);
+      expect(guidance.question_anchor).toBeNull();
+      expect(guidance.autonomy_boundary).toContain('不辩解、不重复用户原话');
+    }
+  });
+
   it('聊天 Prompt 实际装载开放式问题质量规则', () => {
     expect(prompts.chat).toContain('开放式问题的质量，而不只是问句数量');
+    expect(prompts.chat).toContain('用户明确问“怎么办/怎么做/下一步”时');
+    expect(prompts.chat).toContain('对话必须产生有效推进');
     expect(prompts.chat).toContain('question_anchor');
     expect(prompts.chat).toContain('避免默认用二选一、是非题、0–10 分或“睡眠/工作/关系”等并列类别');
   });
