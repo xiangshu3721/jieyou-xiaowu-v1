@@ -592,10 +592,20 @@ function hasExplicitClarificationRequest(text: string) {
     || /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
 }
 
-/** 用户只说“然后呢/接下来呢”时，是要求 AI 推进当前话题，不是邀请继续盘问。 */
-export function isExplicitContinuationRequest(text: string) {
+/** 用户在 AI 已给出陈述性回应后说“然后呢/接下来呢”，才视为要求 AI 推进当前话题。 */
+export function isExplicitContinuationRequest(text: string, contextText = '') {
   const normalized = text.trim().replace(/[。！？!?]+$/g, '');
-  return /^(?:(?:那|所以)\s*)?(?:然后|接下来)(?:呢)?$/.test(normalized);
+  if (!/^(?:(?:那|所以)\s*)?(?:然后|接下来)(?:呢)?$/.test(normalized)) return false;
+  const previousAssistant = contextText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^AI[：:]/.test(line))
+    .at(-1);
+  if (!previousAssistant) return false;
+  const previousReply = previousAssistant.replace(/^AI[：:]\s*/, '').trim();
+  return Boolean(previousReply)
+    && !/[？?]/.test(previousReply)
+    && !/(?:你愿意|你可以|能不能|告诉我|说说|哪一件|哪一部分|什么|吗|呢)/.test(previousReply);
 }
 
 function correctionDeclinesExploration(text: string) {
@@ -983,6 +993,7 @@ export function selectDialogueStrategy(input: {
   problemMap: ProblemMap;
   openQuestionRequested?: boolean;
   latestText?: string;
+  contextText?: string;
   responseGoal?: string;
   explicitAssessmentRequest?: boolean;
   helpProgress?: import('../src/shared.js').HelpProgressSignal;
@@ -1004,7 +1015,7 @@ export function selectDialogueStrategy(input: {
     return 'MIRROR';
   }
   // D11.6：用户要求“然后呢/接下来呢”时，推进当前话题，不再用澄清问题把责任交回用户。
-  if (input.routing === 'AI_SUPPORT' && isExplicitContinuationRequest(latestText)) return 'CONTINUE';
+  if (input.routing === 'AI_SUPPORT' && isExplicitContinuationRequest(latestText, input.contextText)) return 'CONTINUE';
   // 用户仅在询问是否需要专业帮助时不把问询当成同意测评/预约。
   if (latestText && professionalPatterns.some((pattern) => pattern.test(latestText)) && isUndecidedHumanHelpQuestion(latestText)) {
     return 'MIRROR';
@@ -1237,11 +1248,11 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
 
-function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean, latestText = ''): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
+function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean, latestText = '', contextText = ''): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
   if (routing === 'HUMAN_MENTOR') return 'HANDOFF';
   if (intent === 'WANTS_END') return 'MIRROR';
   if (intent === 'WANTS_COMFORT') return 'LISTEN';
-  if (routing === 'AI_SUPPORT' && isExplicitContinuationRequest(latestText)) return 'MIRROR';
+  if (routing === 'AI_SUPPORT' && isExplicitContinuationRequest(latestText, contextText)) return 'MIRROR';
   if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest) return 'HELP';
   if (assessment.needed) return 'ASSESSMENT';
   if (intent === 'WANTS_ACTION') return gaps.length ? 'CLARIFY' : 'MIRROR';
@@ -1291,7 +1302,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const explicitAssessmentRequest = explicitlyRequestsAssessment(text);
   const suppressAutomaticAssessment = routing === 'AI_SUPPORT'
     && !explicitAssessmentRequest
-    && (isExplicitContinuationRequest(text)
+    && (isExplicitContinuationRequest(text, contextText)
       || ['WANTS_COMFORT', 'WANTS_END', 'WANTS_ACTION'].includes(intent)
       || isOptionComparisonRequest(text)
       || isExplicitPerspectiveRequest(text)
@@ -1306,7 +1317,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const handoffMode = directHumanIntent ? 'DIRECT_HANDOFF' as const : handoffReady ? 'QUICK_HANDOFF' as const : 'NONE' as const;
   const furtherValue = aiFurtherValue(allUserText, complexity, problemMap, supportFeedback);
   const humanLevel = humanHelpLevel(allUserText, intent, complexity, problemMap, supportFeedback);
-  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest, text);
+  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest, text, contextText);
   const declinedHuman = isHumanHandoffDecline(text);
   const handoffState = declinedHuman ? 'DECLINED' as const : (handoffReady || optionalHumanOffer) ? 'OFFERED' as const : handoffWasOffered ? 'READY' as const : 'NOT_READY' as const;
   // A correction without a same-turn request to keep exploring is a one-turn
@@ -1325,7 +1336,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const explicitStopControl = options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'CLOSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
-  const continuationCue = routing === 'AI_SUPPORT' && isExplicitContinuationRequest(text);
+  const continuationCue = routing === 'AI_SUPPORT' && isExplicitContinuationRequest(text, contextText);
   const nextQuestionCandidate = handoffReady || unrequestedCorrection || unrequestedSelfInsight || explicitStopControl || continuationCue
     ? null
     : chooseNextQuestion(gaps, text, problemMap);
@@ -1345,7 +1356,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
     || resolveQuestionPreference(text, contextText) === 'DONT_ASK'
     || explicitStopControl;
   const openQuestionRequested = !hardNoQuestionBoundary;
-  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, responseGoal, explicitAssessmentRequest, helpProgress });
+  const primaryResponseStrategy = selectDialogueStrategy({ routing, intent, assessment, supportFeedback, nextQuestion: nextQuestionCandidate, questionValue, problemMap, openQuestionRequested, latestText: text, contextText, responseGoal, explicitAssessmentRequest, helpProgress });
   const askQuestion = !hardNoQuestionBoundary
     && !handoffReady
     && responseGoal !== 'HANDOFF'
