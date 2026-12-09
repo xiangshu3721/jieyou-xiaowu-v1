@@ -183,7 +183,8 @@ describe('结构化 AI 输出校验', () => {
   it('普通 Fallback 会直接回应求助，并只在上一条确为旧模板时补救', () => {
     const first = analyzeConversation('工作压力很大怎么办？');
     const firstReply = fallbackReply(first, { latestUserMessage: '工作压力很大怎么办？', allowQuestion: false });
-    expect(firstReply).toContain('按自己的节奏继续说');
+    expect(firstReply).toContain('今天必须完成');
+    expect(firstReply).not.toMatch(/[？?]/);
 
     const second = analyzeConversation('你这话啥意思？', '用户：工作压力很大怎么办？');
     const secondReply = fallbackReply(second, {
@@ -305,7 +306,8 @@ describe('结构化 AI 输出校验', () => {
     const urgent = fallbackReply(analyzeConversation('是啊，怎么办呢', '用户：就是有很多事在探索，摸着石头过河'), {
       latestUserMessage: '是啊，怎么办呢', recentUserMessages: ['就是有很多事在探索，摸着石头过河'],
     });
-    expect(urgent).toMatch(/[？?]/);
+    expect(urgent).toContain('小动作');
+    expect(urgent).not.toMatch(/[？?]/);
     expect(urgent).not.toMatch(/还是|是不是/);
     const anxious = fallbackReply(analyzeConversation('着急吧', '用户：是啊，怎么办呢'), {
       latestUserMessage: '着急吧', recentUserMessages: ['是啊，怎么办呢'],
