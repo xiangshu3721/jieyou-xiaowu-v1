@@ -143,7 +143,7 @@ const dialogueQualityFeedbackPatterns: Array<{ type: DialogueQualityFeedback; pa
   { type: 'INTERROGATIVE', patterns: [/像(?:去)?医院(?:看病|问诊)|像(?:在)?问诊|有问诊感|问诊感|像在看病/, /(?:你|这段对话|跟你聊|我们聊下来).{0,12}(?:一直|不停|总是|老是|不断).{0,6}(?:问|追问|盘问)/, /(?:开始)?不停问问问|问来问去/, /问题.{0,18}(?:让人难以对话下去|让人不想继续对话)/] },
   { type: 'REPETITIVE', patterns: [/重复了我的话|重复我的话|重复了我说的|一直在复述我/, /(?:你|这段对话|AI).{0,10}(?:重复|复述|照搬).{0,10}(?:我的话|我说的内容)/] },
   { type: 'NO_INSIGHT', patterns: [/没有然后|没有后续|没有启发|没什么启发|没有新视角|没有新的发现|没有后面的提问|没有后续的提问/, /(?:你|这段对话|我们聊下来).{0,12}(?:没有|没什么|缺少).{0,8}(?:启发|推进|新视角|新发现|后续)/] },
-  { type: 'STALLED', patterns: [/(?:我又|有点|感觉|现在|已经|到这(?:里|儿)?(?:感觉)?)(?:就)?(?:聊不下去|聊不动|聊死了)/, /到这.{0,8}聊死了/, /聊了.{0,8}(?:没|没有).{0,8}(?:进展|启发|推进)/] },
+  { type: 'STALLED', patterns: [/(?:我又|有点|感觉|现在|已经|到这(?:里|儿)?(?:感觉)?)(?:就)?(?:聊不下去|聊不动|聊死了)|我感觉(?:你|AI|助手|他).{0,10}(?:已经|开始|有点|好像)?.{0,4}(?:聊不下去|聊不动|聊死了)|(?:问你|问 AI|问助手).{0,10}(?:怎么办|怎么做).{0,10}(?:还在问我|又问我|继续追问)/, /到这.{0,8}聊死了/, /聊了.{0,8}(?:没|没有).{0,8}(?:进展|启发|推进)/] },
 ];
 
 export function detectDialogueQualityFeedback(text: string): DialogueQualityFeedback[] {
@@ -1325,7 +1325,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const explicitStopControl = options.controlIntent === 'PAUSE_TOPIC'
     || options.controlIntent === 'CLOSE_TOPIC'
     || options.controlIntent === 'RESOLVE_TOPIC';
-  const nextQuestionCandidate = handoffReady || unrequestedCorrection || unrequestedSelfInsight || explicitStopControl || dialogueQualityFeedback.length > 0
+  const nextQuestionCandidate = handoffReady || unrequestedCorrection || unrequestedSelfInsight || explicitStopControl || dialogueQualityFeedback.length > 0 || responseGoal === 'HELP'
     ? null
     : chooseNextQuestion(gaps, text, problemMap);
   const questionValue = Number(questionValueFor(intent, nextQuestionCandidate, problemMap, userTurnCount, text).toFixed(2));
