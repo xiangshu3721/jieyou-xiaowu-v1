@@ -259,9 +259,9 @@ function isQuestionClause(clause: string) {
 }
 
 /**
- * D8-T36：普通 AI_SUPPORT 一轮最多保留一个问题。
- * 若服务端已有结构化问题，优先保留同字段问句；否则优先保留更具体的问句，
- * 避免模型先用“你愿意说说吗”占位，再连续堆叠多个问题。
+ * D11.2：普通 AI_SUPPORT 一轮最多保留一个问题。
+ * next_question 是服务端识别的信息缺口提示，不应硬性压过模型基于当前场景生成的高价值开放问题。
+ * 场景探索问题优先；结构化缺口只作为加分项，避免问卷式字段问题抢占自然对话。
  */
 function retainSingleQuestion(reply: string, analysis: ConversationAnalysis) {
   const clauses = reply.match(/[^。！？!?；;，,\n]+[。！？!?；;，,\n]?/g) || [reply];
@@ -269,20 +269,19 @@ function retainSingleQuestion(reply: string, analysis: ConversationAnalysis) {
   if (questionIndices.length <= 1) return reply;
 
   const expectedField = analysis.next_question ? questionField(analysis.next_question) : null;
-  const matchingIndices = expectedField
-    ? questionIndices.filter((index) => questionField(clauses[index]) === expectedField)
-    : [];
-  const candidates = matchingIndices.length ? matchingIndices : questionIndices;
   const score = (index: number) => {
     const clause = clauses[index].trim();
+    const field = questionField(clause);
     const genericPenalty = /你愿意|你想不想|可以吗|好吗|行吗|方便吗|要不要/.test(clause) ? 30 : 0;
-    return Math.min(clause.length, 100) - genericPenalty;
+    const structuredFieldPenalty = field && ['severity_score', 'duration', 'frequency', 'functional_impact'].includes(field) ? 8 : 0;
+    const expectedFieldBonus = expectedField && field === expectedField ? 12 : 0;
+    const sceneExplorationBonus = field === 'scene' ? 24 : 0;
+    return Math.min(clause.length, 100) + expectedFieldBonus + sceneExplorationBonus - genericPenalty - structuredFieldPenalty;
   };
-  const keepIndex = candidates.reduce((best, index) => score(index) > score(best) ? index : best, candidates[0]);
+  const keepIndex = questionIndices.reduce((best, index) => score(index) > score(best) ? index : best, questionIndices[0]);
   return clauses.filter((clause, index) => !questionIndices.includes(index) || index === keepIndex)
     .join('').trim().replace(/[，,；;：:\s]+$/g, '');
 }
-
 function isUnwantedPushForListening(clause: string) {
   if (isQuestionClause(clause)) return true;
   if (/(?:不|别|不要|不用|不必|无需).{0,6}(?:建议|安排|方案|办法)/.test(clause)) return false;
