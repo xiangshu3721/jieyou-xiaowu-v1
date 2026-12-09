@@ -488,6 +488,19 @@ function practicalHelpFallback(analysis: ConversationAnalysis, contextText: stri
   return '先别急着一次解决全部问题。把眼前最影响你的那一件单独拎出来，找一个今天能尝试、风险较低的小动作；先看它能不能让情况松动一点，再决定下一步。';
 }
 
+function continuationFallback(analysis: ConversationAnalysis, contextText: string) {
+  if (isWorkSituation(analysis, contextText) && /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重/.test(contextText)) {
+    return '你刚才说的其实是两层压力叠在一起：事情本身确实多，想到“全部做完”时又把所有任务一起压到了眼前。先把客观工作量和这种整体压迫感分开看，别急着把它们都归结成自己不够努力。';
+  }
+  if (isWorkSituation(analysis, contextText) && /主管|领导|优先级|汇报/.test(contextText)) {
+    return '这里不只是你要做得更快，关键还在于优先级和完成标准有没有被说清楚。先把“谁来定优先级、什么算完成”这两个现实条件看清，比继续要求自己硬扛更有用。';
+  }
+  if (/伴侣|对象|关系|沟通/.test(contextText)) {
+    return '沿着你刚才说的内容，先把“实际发生了什么”和“这件事触动了你在意的什么”分开看，会比急着给这段关系下结论更稳妥。';
+  }
+  return '我不再把刚才的话换个说法重复。沿着你已经说出的内容，眼下值得先看清的是最具体、最影响你的那一处；不必急着把整个问题一次想完。';
+}
+
 function feedbackFallback(latestUserMessage: string) {
   if (/共情|理解|接住|听见/.test(latestUserMessage)) {
     return '这个反馈我收到了。刚才我更像在归纳信息，没有充分接住你的感受。我先不追问，会直接回应你已经说过的处境。';
@@ -539,6 +552,7 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
     if (isMedicationDecisionRequest(latestUserMessage, options.issueUserContext || '')) return medicationBoundaryReply;
     return '这件事可能需要合格的专业人员进一步评估和支持。我可以先帮你把当前困扰整理清楚，但不会替代医疗、心理、法律或金融专业意见。';
   }
+  if (analysis.primary_response_strategy === 'CONTINUE') return continuationFallback(analysis, userContext);
   if (analysis.user_intent === 'WANTS_ACTION') return practicalHelpFallback(analysis, userContext);
   if (analysis.help_progress === 'NO_HELP') return feedbackFallback(latestUserMessage);
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
