@@ -476,8 +476,11 @@ function practicalHelpFallback(analysis: ConversationAnalysis, contextText: stri
   if (isWorkSituation(analysis, contextText) && /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重/.test(contextText)) {
     return '先别把所有任务一起扛在脑子里。把眼前的事分成“今天必须完成”和“可以延后或需要协调”两类，先处理最有时限的一件；如果每件都必须今天完成，就先和负责人确认优先级。';
   }
-  if (isWorkSituation(analysis, contextText)) {
+  if (isWorkSituation(analysis, contextText) && /主管|领导|谈|沟通|优先级|汇报/.test(contextText)) {
     return '可以先把要谈的事收窄成一个具体事实和一个明确请求：说明当前任务或要求、它造成的影响，再请对方确认优先级或完成标准。';
+  }
+  if (isWorkSituation(analysis, contextText)) {
+    return '先把当前最占精力的两三项工作具体列出来，标出今天必须完成的一项，再看看哪些可以延后或需要协调；先处理最有时限的部分，不必一次解决全部。';
   }
   if (/困|睡|疲惫|累/.test(contextText)) {
     return '先别急着把状态归结为自律问题。可以先留意近几天的睡眠时长、白天最困的时段和它对生活的影响；如果困倦持续或明显影响日常，找医生评估会更稳妥。';
