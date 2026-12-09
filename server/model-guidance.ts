@@ -22,7 +22,9 @@ export function modelGuidanceFor(analysis: ConversationAnalysis, latestUserMessa
     // natural, context-specific open question if that is the most useful move.
     open_question_allowed: !analysis.no_more_questions,
     response_strategy: analysis.primary_response_strategy,
-    autonomy_boundary: '普通对话不得给答案、步骤、练习、行动清单或替用户决定；即使用户要求方法，也先镜像已知处境，帮助其看见感受、矛盾、需要或可选方向。普通探索仍优先提出一个基于最新表达的开放问题；不要用二选一、是不是或未经确认的动机解释。只在安全、专业边界或明确预约时遵循相应服务义务。',
+    // D11: carry one current-Issue user-stated anchor so open questions stay concrete.
+    question_anchor: analysis.no_more_questions ? null : analysis.problem_map.scene_summary,
+    autonomy_boundary: '普通对话不得给答案、步骤、练习、行动清单或替用户决定；即使用户要求方法，也先镜像已知处境，帮助其看见感受、矛盾、需要或可选方向。普通探索若确有价值，只问一个问题：优先以 question_anchor 或用户最新明确表达中的具体事件、行为、选择或冲突为锚点，只探一个尚未说清且会改变理解/支持的未知点。next_question 是信息缺口提示，不是必须照抄的问卷；应转写成自然、可自由叙述的问题。不要列举用户未提及的睡眠、工作、关系等领域，不默认使用二选一、是非题或量表，也不要在已有具体场景时泛问“你最在意什么/能多说吗”。没有可靠锚点或没有高价值未知点时可以留白。只在安全、专业边界或明确预约时遵循相应服务义务。',
     next_question: analysis.ask_question ? analysis.next_question : null,
     routing: analysis.routing,
     safety_status: analysis.safety_status,
