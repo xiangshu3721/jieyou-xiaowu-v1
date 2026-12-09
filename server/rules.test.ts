@@ -301,7 +301,7 @@ describe('解忧小屋智能导诊规则', () => {
 
   it('D11.6：用户说“然后呢/接下来呢”时推进当前话题，不再用澄清问题回应', () => {
     const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
-    for (const latest of ['然后呢', '那然后呢？', '接下来呢？']) {
+    for (const latest of ['然后呢', '那然后呢？', '所以然后呢？', '接下来呢？']) {
       const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
       expect(analysis).toMatchObject({
         user_intent: 'WANTS_CLARITY',
