@@ -93,7 +93,7 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(prompts.chat).toContain('开放式问题的质量，而不只是问句数量');
     expect(prompts.chat).toContain('question_anchor');
     expect(prompts.chat).toContain('避免默认用二选一、是非题、0–10 分或“睡眠/工作/关系”等并列类别');
-    expect(prompts.chat).toContain('用户明确问怎么办');
+    expect(prompts.chat).toContain('不得用连续澄清拖延帮助');
     expect(prompts.chat).toContain('dialogue_quality_feedback');
   });
 });
