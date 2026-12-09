@@ -46,6 +46,7 @@ const experimentRoot = args.get('--experiment');
 const out = args.get('--out');
 const ids = args.get('--ids')?.split(',').filter(Boolean) || null;
 const suite = args.get('--suite') || 'legacy';
+const preflightOnly = args.has('--preflight-only');
 const mockIssueRegression = args.has('--mock-issue-regression');
 const EVAL_MODEL = 'deepseek-flash';
 const EVAL_BASE_URL = 'https://api.deepseek.com';
@@ -55,7 +56,7 @@ const D10_SCENARIO_IDS = ['D10-A', 'D10-B', 'D10-C'] as const;
 const D10_EXPECTED_REQUESTS = 48;
 const MAX_ATTEMPTS_PER_TURN = 1;
 
-if (!mockIssueRegression && (!baselineRoot || !experimentRoot || !out)) {
+if (!mockIssueRegression && !preflightOnly && (!baselineRoot || !experimentRoot || !out)) {
   throw new Error('用法：npm run eval:mentor -- --baseline=/旧版目录 --experiment=/实验目录 --out=/私有结果.json');
 }
 
@@ -517,6 +518,24 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
     globalThis.fetch = originalFetch;
     await loaded.close();
   }
+}
+
+if (preflightOnly) {
+  console.log(JSON.stringify({
+    status: 'PREFLIGHT_ONLY_NO_MODEL_CALLS',
+    suite,
+    scenarioIds: selectedScenarios.map((scenario) => scenario.id),
+    scenarioCount: selectedScenarios.length,
+    turnsPerVariant: selectedTurnCount,
+    expectedRequests: selectedTurnCount * 2,
+    retryPolicy: 'none',
+    model: EVAL_MODEL,
+    baseUrl: EVAL_BASE_URL,
+    thinking: EVAL_THINKING,
+    maxTokens: EVAL_MAX_TOKENS,
+    modelCalls: 0,
+  }, null, 2));
+  process.exit(0);
 }
 
 async function runMockIssueRegression() {
