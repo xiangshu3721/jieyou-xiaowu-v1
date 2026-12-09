@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
+import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectDialogueQualityFeedback, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
 import { detectConversationControl } from './issue.js';
 import { modelGuidanceFor } from './model-guidance.js';
 
@@ -865,6 +865,56 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('你一直问相同的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('不是我想解决的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('聊了这么久好像还是回到原点')).toBe('NO_HELP');
+    });
+
+    it('D11.4：识别真实客户反馈中的共情不足、问诊感、重复、无启发和对话卡住', () => {
+      const cases: Array<[string, string]> = [
+        ['感觉共情少了一点', 'LOW_EMPATHY'],
+        ['像去医院看病，感觉就是有问诊感', 'INTERROGATIVE'],
+        ['我好不容易开启一个话题，你就开始不停问问问', 'INTERROGATIVE'],
+        ['感觉重复了我的话', 'REPETITIVE'],
+        ['没有然后，没有启发，也没有后面的提问', 'NO_INSIGHT'],
+        ['我又聊不动了', 'STALLED'],
+        ['有点聊不下去了', 'STALLED'],
+        ['问题太长，让人难以对话下去', 'INTERROGATIVE'],
+      ];
+      for (const [message, expected] of cases) {
+        expect(detectDialogueQualityFeedback(message)).toContain(expected);
+        expect(detectHelpProgress(message)).toBe('NO_HELP');
+      }
+      expect(detectDialogueQualityFeedback('我和伴侣最近聊不下去')).toEqual([]);
+    });
+
+    it('D11.4：对话质量负反馈触发修复动作并在本轮停止追问，不自动导向真人', () => {
+      const context = '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。\\nAI：你白天一般怎么撑过去？\\n用户：迷迷瞪瞪的，听着就挺累的。';
+      const analysis = analyzeConversation('有点聊不下去了', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
+      expect(analysis).toMatchObject({
+        routing: 'AI_SUPPORT',
+        user_intent: 'VENTING',
+        help_progress: 'NO_HELP',
+        primary_response_strategy: 'REFRAME',
+        ask_question: false,
+        no_more_questions: true,
+        next_question: null,
+        show_booking_button: false,
+      });
+    });
+
+    it('D11.4：用户明确问怎么办时直接进入有限帮助，不再用缺口问题拖延', () => {
+      const context = '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。\\nAI：你白天一般怎么撑过去？\\n用户：迷迷瞪瞪的，听着就挺累的。';
+      const action = analyzeConversation('那怎么办呢', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
+      expect(action).toMatchObject({
+        routing: 'AI_SUPPORT',
+        user_intent: 'WANTS_ACTION',
+        response_goal: 'HELP',
+        primary_response_strategy: 'PROVIDE_HELP',
+        ask_question: false,
+        no_more_questions: true,
+        next_question: null,
+      });
+      const broad = analyzeConversation('最近总是焦虑怎么办');
+      expect(broad.user_intent).toBe('WANTS_CLARITY');
+      expect(broad.response_goal).toBe('CLARIFY');
     });
 
     it('中性回应或无证据 → UNDETERMINED（不得宣称已解决）', () => {

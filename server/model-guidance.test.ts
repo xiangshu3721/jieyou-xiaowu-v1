@@ -61,9 +61,39 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(anchor).not.toContain('领导反复改要求');
   });
 
+  it('D11.4：质量负反馈会传入具体修复指令，并关闭本轮追问', () => {
+    const latest = '感觉重复了我的话，没有启发，也有点聊不下去了。';
+    const analysis = analyzeConversation(latest, '用户：最近工作压力很大。');
+    const guidance = modelGuidanceFor(analysis, latest);
+    expect(guidance).toMatchObject({
+      open_question_allowed: false,
+      question_anchor: null,
+      dialogue_quality_feedback: ['REPETITIVE', 'NO_INSIGHT', 'STALLED'],
+    });
+    expect(String(guidance.feedback_repair_instruction)).toContain('停止追问');
+    expect(String(guidance.feedback_repair_instruction)).toContain('新视角');
+  });
+
+  it('D11.4：明确求助时关闭问题入口，指导模型给一个低负担支持', () => {
+    const latest = '那怎么办呢';
+    const context = '用户：最近工作任务量很大，想到全部做完就觉得很重。';
+    const analysis = analyzeConversation(latest, context);
+    const guidance = modelGuidanceFor(analysis, latest);
+    expect(guidance).toMatchObject({
+      response_goal: 'HELP',
+      response_strategy: 'PROVIDE_HELP',
+      open_question_allowed: false,
+      question_anchor: null,
+    });
+    expect(guidance.autonomy_boundary).toContain('不要继续盘问');
+    expect(guidance.autonomy_boundary).toContain('单一小动作');
+  });
+
   it('聊天 Prompt 实际装载开放式问题质量规则', () => {
     expect(prompts.chat).toContain('开放式问题的质量，而不只是问句数量');
     expect(prompts.chat).toContain('question_anchor');
     expect(prompts.chat).toContain('避免默认用二选一、是非题、0–10 分或“睡眠/工作/关系”等并列类别');
+    expect(prompts.chat).toContain('用户明确问怎么办');
+    expect(prompts.chat).toContain('dialogue_quality_feedback');
   });
 });

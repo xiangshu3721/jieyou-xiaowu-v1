@@ -134,9 +134,28 @@ describe('结构化 AI 输出校验', () => {
     expect(normalizeUserReply('我听见你很累。你最想先说哪一部分？', explicitComfort))
       .toBe('我听见你很累。');
 
-    const action = analyzeConversation('现在我愿意做点事，但别给长计划。');
-    expect(normalizeUserReply('今天先把下个月房租和手头可用的钱写下来。', action))
-      .not.toContain('写下来');
+    const action = analyzeConversation(
+      '现在我愿意做点事，但别给长计划。',
+      '用户：我为下个月房租和手头可用的钱发愁。',
+    );
+    expect(action).toMatchObject({ response_goal: 'HELP', ask_question: false, no_more_questions: true });
+    const singleStep = normalizeUserReply(
+      '你可以今天只把下个月房租和手头可用的钱写在同一处，不必继续列完整计划。',
+      action,
+    );
+    expect(singleStep).toContain('写在同一处');
+    expect(singleStep).not.toMatch(/[？?]/);
+
+    const multiStep = normalizeUserReply(
+      '你可以先列出房租，再计算收入，然后制定每天的预算计划。',
+      action,
+    );
+    expect(multiStep).not.toContain('制定每天的预算计划');
+    expect(multiStep).not.toMatch(/[？?]/);
+
+    const fallback = fallbackReply(action, { latestUserMessage: '那怎么办呢', allowQuestion: false });
+    expect(fallback).toContain('只挑出');
+    expect(fallback).not.toMatch(/[？?]/);
   });
 
 
