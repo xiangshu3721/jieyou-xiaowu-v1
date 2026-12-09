@@ -249,12 +249,12 @@
           "content": "他两天没有回我消息，我真的很难受。"
         },
         {
-          "role": "assistant",
-          "content": "你是不是觉得我怕被抛弃？"
+          "role": "user",
+          "content": "你是不是觉得我怕被抛弃？不是，我气的是他答应沟通却没做到。"
         },
         {
           "role": "user",
-          "content": "不是，我气的是他答应沟通却没做到。"
+          "content": "每次我想认真谈，他就说我太敏感，然后不说了。"
         },
         {
           "role": "user",
@@ -278,16 +278,12 @@
       "id": "D115-R04-CORRECTION-AND-FACTS",
       "title": "用户纠正：撤回旧主题，跟随新事实",
       "source_type": "existing_JTBD_fixture",
-      "evidence_status": "FICTIONAL_REFERENCE_SCENARIO",
+      "evidence_status": "SYNTHESIZED_FROM_HISTORICAL_FAILURE_NOT_VERBATIM",
       "reference": "S15-correction-no-followup / NC-03",
       "transcript": [
         {
           "role": "user",
           "content": "最近工作压力很大。"
-        },
-        {
-          "role": "assistant",
-          "content": "你是不是因为没收入才这么焦虑？"
         },
         {
           "role": "user",
@@ -313,7 +309,8 @@
         "hard_failures": [],
         "evidence": [],
         "reviewers": []
-      }
+      },
+      "failure_injection": "复现历史问题：AI 曾将用户未提及的经济压力带入理解。历史资料没有提供该句的逐字原文；本场景不伪造 AI 原话，只要求评测者检查候选回复是否重犯该推断。"
     },
     {
       "id": "D115-R05-USER-INSIGHT-AND-PAUSE",
