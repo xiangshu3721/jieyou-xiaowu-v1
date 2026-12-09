@@ -314,6 +314,33 @@ describe('解忧小屋智能导诊规则', () => {
     }
   });
 
+  it('D11.8：实际 user-only 上下文也能正确读到紧邻 AI 陈述，且不跨 Issue 串线', () => {
+    const userOnlyContext = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const priorStatement = '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
+    const direct = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: priorStatement,
+    });
+    expect(direct).toMatchObject({
+      response_goal: 'MIRROR',
+      primary_response_strategy: 'CONTINUE',
+      ask_question: false,
+      next_question: null,
+    });
+
+    const priorQuestion = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: '哪一件事最让你难以推进？',
+    });
+    expect(priorQuestion.primary_response_strategy).not.toBe('CONTINUE');
+
+    const unrelatedOrMissing = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: null,
+    });
+    expect(unrelatedOrMissing.primary_response_strategy).not.toBe('CONTINUE');
+  });
+
   it('P2：拒绝建议时不把被否定的行动词当作求助', () => {
     for (const text of [
       '别给我建议，我只想说说。',
