@@ -1239,11 +1239,15 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
 
-function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
+function hasConcreteSupportContext(text: string) {
+  return /明天|今天|昨晚|白天|晚上|每次|最近一次|当时|主管|同事|伴侣|房租|孩子|父母|临时活|任务量|被裁|失业|裁员|不回消息|吵架|具体冲突|谈工作优先级|交付期限/.test(text);
+}
+
+function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean, hasConcreteContext = false): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
   if (routing === 'HUMAN_MENTOR') return 'HANDOFF';
   if (intent === 'WANTS_END') return 'MIRROR';
   if (intent === 'WANTS_COMFORT') return 'LISTEN';
-  if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest) return 'HELP';
+  if (routing === 'AI_SUPPORT' && intent === 'WANTS_ACTION' && !explicitAssessmentRequest && hasConcreteContext) return 'HELP';
   if (assessment.needed) return 'ASSESSMENT';
   if (intent === 'WANTS_ACTION') return gaps.length ? 'CLARIFY' : 'MIRROR';
   if (intent === 'VENTING') return supportFeedback ? 'MIRROR' : 'LISTEN';
@@ -1306,7 +1310,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
   const handoffMode = directHumanIntent ? 'DIRECT_HANDOFF' as const : handoffReady ? 'QUICK_HANDOFF' as const : 'NONE' as const;
   const furtherValue = aiFurtherValue(allUserText, complexity, problemMap, supportFeedback);
   const humanLevel = humanHelpLevel(allUserText, intent, complexity, problemMap, supportFeedback);
-  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest);
+  const responseGoal = responseGoalFor(routing, intent, gaps, assessment, supportFeedback, explicitAssessmentRequest, hasConcreteSupportContext(allUserText));
   const declinedHuman = isHumanHandoffDecline(text);
   const handoffState = declinedHuman ? 'DECLINED' as const : (handoffReady || optionalHumanOffer) ? 'OFFERED' as const : handoffWasOffered ? 'READY' as const : 'NOT_READY' as const;
   // A correction without a same-turn request to keep exploring is a one-turn
