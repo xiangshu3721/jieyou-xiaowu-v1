@@ -198,7 +198,7 @@ describe('结构化 AI 输出校验', () => {
       recentAssistantReplies: ['我先听着，也接住你刚才说的这部分。你可以按自己的节奏继续说，不必急着回答问题。'],
       allowQuestion: false,
     });
-    expect(secondReply).toContain('被动');
+    expect(secondReply).toContain('挑出今天最有截止压力');
     expect(secondReply).not.toBe('我先听着，也接住你刚才说的这部分。你可以按自己的节奏继续说，不必急着回答问题。');
   });
 
