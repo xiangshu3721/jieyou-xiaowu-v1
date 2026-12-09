@@ -174,6 +174,22 @@ describe('结构化 AI 输出校验', () => {
     expect(onlyQuestion).not.toMatch(/[？?]/);
   });
 
+  it('D11.8：明确 HELP 不以反问代替实际帮助，也保留可用的一步支持', () => {
+    const analysis = analyzeConversation('工作压力很大，我该怎么办，给我个下一步', '', { userTurnCount: 1 });
+    expect(analysis).toMatchObject({ routing: 'AI_SUPPORT', response_goal: 'HELP' });
+    const context = {
+      latestUserMessage: '工作压力很大，我该怎么办，给我个下一步',
+      recentUserMessages: ['工作压力很大，我该怎么办，给我个下一步'],
+    };
+    const reply = normalizeUserReply('先把今天最紧急的一项工作挑出来，明确它的交付边界。你觉得呢？', analysis, context);
+    expect(reply).toContain('最紧急');
+    expect(reply).not.toMatch(/[？?]/);
+
+    const onlyQuestion = normalizeUserReply('那你现在最想先处理哪一件？', analysis, context);
+    expect(onlyQuestion).not.toMatch(/[？?]/);
+    expect(onlyQuestion).toMatch(/最占精力|今天必须完成|最紧急/);
+  });
+
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
     const comfort = analyzeConversation('我只想把这些乱七八糟的感觉说出来。');
     expect(normalizeUserReply('那就说吧。你最怕的是什么？', comfort)).toBe('那就说吧。');
