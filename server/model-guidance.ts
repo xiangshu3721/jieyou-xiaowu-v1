@@ -1,5 +1,4 @@
 import type { ConversationAnalysis } from '../src/shared.js';
-import { isExplicitContinuationRequest } from './rules.js';
 import { selectMethodHint } from './method-selection.js';
 
 /**
@@ -10,7 +9,7 @@ import { selectMethodHint } from './method-selection.js';
 export function modelGuidanceFor(analysis: ConversationAnalysis, latestUserMessage = '') {
   const methodId = latestUserMessage ? selectMethodHint(analysis, latestUserMessage).method_id : 'NONE';
   const q06MethodHint = methodId === 'MM_05_Q06_FRIEND_VIEW' || methodId === 'MM_05_Q06_FUTURE_VIEW' ? methodId : undefined;
-  const continuationRequested = isExplicitContinuationRequest(latestUserMessage);
+  const continuationRequested = analysis.primary_response_strategy === 'CONTINUE';
   return {
     current_issue_id: analysis.current_issue_id,
     issue_status: analysis.issue_status,
