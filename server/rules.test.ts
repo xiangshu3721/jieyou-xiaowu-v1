@@ -292,10 +292,10 @@ describe('解忧小屋智能导诊规则', () => {
     }
 
     const correctionWithHelp = analyzeConversation('你别往自信上分析，我现在到底该怎么和主管谈？', '用户：部门临时活都塞给我。', { userTurnCount: 3 });
-    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', primary_response_strategy: 'MIRROR' });
+    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', ask_question: false });
 
     const actionAfterVenting = analyzeConversation('那你说，我今天先做哪一件？', '用户：我现在只想说说，不用给建议。\n用户：失业以后房租快交不上了。', { userTurnCount: 3 });
-    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', ask_question: false });
     expect(analyzeConversation('能不能帮我分析一下我为什么总在会议上沉默？').user_intent).toBe('WANTS_CLARITY');
   });
 
@@ -348,8 +348,9 @@ describe('解忧小屋智能导诊规则', () => {
     const action = analyzeConversation('那今天我该先做什么？', context, { userTurnCount: 3 });
     expect(action.user_intent).toBe('WANTS_ACTION');
     expect(action.assessment.needed).toBe(false);
-    expect(action.response_goal).toBe('CLARIFY');
-    expect(action.primary_response_strategy).not.toBe('ASSESSMENT');
+    expect(action.response_goal).toBe('HELP');
+    expect(action.primary_response_strategy).toBe('PROVIDE_HELP');
+    expect(action.ask_question).toBe(false);
 
     const comfort = analyzeConversation('我现在只想倾诉，先别问我问题。', context, { userTurnCount: 3 });
     expect(comfort.user_intent).toBe('WANTS_COMFORT');
@@ -368,8 +369,8 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('其实最怕的是下个月房租。', context, { userTurnCount: 3 }))
       .toMatchObject({ user_intent: 'WANTS_COMFORT', response_goal: 'LISTEN', ask_question: false, no_more_questions: true });
     expect(analyzeConversation('现在我愿意做点事，但别给长计划。', context, { userTurnCount: 4 }))
-      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false });
-    expect(analyzeConversation('那今天我该先看什么？')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: false });
+    expect(analyzeConversation('那今天我该先看什么？')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP' });
   });
 
   it('专业需求进入专业转介，而不是被普通自助覆盖', () => {
@@ -568,8 +569,8 @@ describe('解忧小屋智能导诊规则', () => {
 
   it('泛化情绪求助先澄清，具体行动请求仍直接帮助', () => {
     expect(analyzeConversation('最近总是感到焦虑').user_intent).toBe('VENTING');
-    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
-    expect(analyzeConversation('我试过了没用，我就想要一个具体办法')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP' });
+    expect(analyzeConversation('我试过了没用，我就想要一个具体办法')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP' });
   });
 
   it('V1.3 信息充分且继续 AI 收益有限时停止追问并交接', () => {
@@ -865,6 +866,31 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('你一直问相同的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('不是我想解决的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('聊了这么久好像还是回到原点')).toBe('NO_HELP');
+      expect(detectHelpProgress('我又聊不动了')).toBe('NO_HELP');
+      expect(detectHelpProgress('就是感觉重复了我的话')).toBe('NO_HELP');
+      expect(detectHelpProgress('没有启发，也没有后面的提问')).toBe('NO_HELP');
+      expect(detectHelpProgress('就是有问诊感，像去医院看病')).toBe('NO_HELP');
+      expect(detectHelpProgress('感觉共情少了一点')).toBe('NO_HELP');
+      expect(detectHelpProgress('然后就开始不停问问问')).toBe('NO_HELP');
+    });
+
+    it('D11.4：明确反馈对话无效时停止追问并切换回应策略', () => {
+      for (const message of [
+        '我又聊不动了',
+        '就是感觉重复了我的话',
+        '没有启发，也没有后面的提问',
+        '就是有问诊感，像去医院看病',
+        '感觉共情少了一点',
+        '然后就开始不停问问问',
+      ]) {
+        const analysis = analyzeConversation(message, '', { userTurnCount: 4 });
+        expect(analysis).toMatchObject({
+          help_progress: 'NO_HELP',
+          no_more_questions: true,
+          ask_question: false,
+          primary_response_strategy: 'REFRAME',
+        });
+      }
     });
 
     it('中性回应或无证据 → UNDETERMINED（不得宣称已解决）', () => {

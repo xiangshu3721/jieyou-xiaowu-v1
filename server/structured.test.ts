@@ -117,6 +117,25 @@ describe('结构化 AI 输出校验', () => {
     expect(clarification.ask_question).toBe(true);
     expect(fallbackReply(clarification)).toMatch(/[？?]/);
     expect(fallbackReply(clarification, { allowQuestion: false })).not.toMatch(/[？?]/);
+
+    const actionContext = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const action = analyzeConversation('那怎么办呢？', actionContext, { userTurnCount: 5 });
+    expect(action).toMatchObject({
+      user_intent: 'WANTS_ACTION',
+      response_goal: 'HELP',
+      primary_response_strategy: 'PROVIDE_HELP',
+      ask_question: false,
+    });
+    const actionFallback = fallbackReply(action, {
+      latestUserMessage: '那怎么办呢？',
+      recentUserMessages: ['最近任务量很大很重，想到全部做完就觉得压得慌。'],
+    });
+    expect(actionFallback).toContain('今天必须完成');
+    expect(actionFallback).not.toMatch(/[？?]/);
+
+    const feedback = analyzeConversation('我又聊不动了');
+    expect(feedback.help_progress).toBe('NO_HELP');
+    expect(fallbackReply(feedback, { latestUserMessage: '我又聊不动了' })).not.toMatch(/[？?]/);
   });
 
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
@@ -135,8 +154,9 @@ describe('结构化 AI 输出校验', () => {
       .toBe('我听见你很累。');
 
     const action = analyzeConversation('现在我愿意做点事，但别给长计划。');
+    expect(action.response_goal).toBe('HELP');
     expect(normalizeUserReply('今天先把下个月房租和手头可用的钱写下来。', action))
-      .not.toContain('写下来');
+      .toContain('写下来');
   });
 
 
@@ -163,7 +183,8 @@ describe('结构化 AI 输出校验', () => {
   it('普通 Fallback 会直接回应求助，并只在上一条确为旧模板时补救', () => {
     const first = analyzeConversation('工作压力很大怎么办？');
     const firstReply = fallbackReply(first, { latestUserMessage: '工作压力很大怎么办？', allowQuestion: false });
-    expect(firstReply).toContain('按自己的节奏继续说');
+    expect(firstReply).toContain('今天必须完成');
+    expect(firstReply).not.toMatch(/[？?]/);
 
     const second = analyzeConversation('你这话啥意思？', '用户：工作压力很大怎么办？');
     const secondReply = fallbackReply(second, {
@@ -285,7 +306,8 @@ describe('结构化 AI 输出校验', () => {
     const urgent = fallbackReply(analyzeConversation('是啊，怎么办呢', '用户：就是有很多事在探索，摸着石头过河'), {
       latestUserMessage: '是啊，怎么办呢', recentUserMessages: ['就是有很多事在探索，摸着石头过河'],
     });
-    expect(urgent).toMatch(/[？?]/);
+    expect(urgent).toContain('小动作');
+    expect(urgent).not.toMatch(/[？?]/);
     expect(urgent).not.toMatch(/还是|是不是/);
     const anxious = fallbackReply(analyzeConversation('着急吧', '用户：是啊，怎么办呢'), {
       latestUserMessage: '着急吧', recentUserMessages: ['是啊，怎么办呢'],
