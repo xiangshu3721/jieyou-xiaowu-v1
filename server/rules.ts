@@ -998,17 +998,16 @@ export function selectDialogueStrategy(input: {
   // 直接把用户再次送进测评建议，造成“你根本没听懂我”的体验。
   // 安全、真人交接、明确倾诉/结束边界仍由上方分支保持优先级。
   const latestText = input.latestText ?? '';
-  if (latestText && correctionPatterns.some((pattern) => pattern.test(latestText))) {
-    return 'MIRROR';
-  }
   // 用户仅在询问是否需要专业帮助时不把问询当成同意测评/预约。
   if (latestText && professionalPatterns.some((pattern) => pattern.test(latestText)) && isUndecidedHumanHelpQuestion(latestText)) {
     return 'MIRROR';
   }
-  // 当前明确想知道下一步时，不能被历史上下文自动命中的测评候选抢占；
-  // 只有用户本轮明确邀请测评，才允许 ASSESSMENT 成为主要动作。
-  if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && !input.explicitAssessmentRequest) {
+  // 已有具体场景且明确请求实际帮助时，优先提供帮助；不能被纠错镜像或历史测评候选抢占。
+  if (input.routing === 'AI_SUPPORT' && input.intent === 'WANTS_ACTION' && input.responseGoal === 'HELP' && !input.explicitAssessmentRequest) {
     return 'PROVIDE_HELP';
+  }
+  if (latestText && correctionPatterns.some((pattern) => pattern.test(latestText))) {
+    return 'MIRROR';
   }
   if (input.dialogueQualityFeedback?.length) return 'REFRAME';
   if (input.routing === 'AI_SUPPORT' && input.openQuestionRequested && !input.explicitAssessmentRequest && isExplicitPerspectiveRequest(latestText)) return 'REFRAME';
@@ -1239,8 +1238,8 @@ export function routeConcern(text: string, safety: SafetyStatus): RoutingState {
   return legacyRouting(routeFor(safety, text, intent, complexity, sufficiency, { needed: false, recommended_tool: null, reason: null }, supportFeedback, handoffReady));
 }
 
-function hasConcreteSupportContext(text: string) {
-  return /明天|今天|昨晚|白天|晚上|每次|最近一次|当时|主管|同事|伴侣|房租|孩子|父母|临时活|任务量|被裁|失业|裁员|不回消息|吵架|具体冲突|谈工作优先级|交付期限/.test(text);
+export function hasConcreteSupportContext(text: string) {
+  return /主管|同事|伴侣|房租|孩子|父母|临时活|任务量|被裁|失业|裁员|不回消息|吵架|具体冲突|谈工作优先级|交付期限|开会|会议|(?:项目|工作).{0,8}(?:交付|临时变更|改要求)|白天.{0,12}(?:困|没精神)|晚上.{0,12}(?:舍不得睡|不想睡|熬夜|刷手机)/.test(text);
 }
 
 function responseGoalFor(routing: TriageRouting, intent: UserIntent, gaps: string[], assessment: AssessmentRecommendation, supportFeedback: string | null, explicitAssessmentRequest: boolean, hasConcreteContext = false): 'LISTEN' | 'CLARIFY' | 'MIRROR' | 'ASSESS' | 'HELP' | 'ASSESSMENT' | 'HANDOFF' {
