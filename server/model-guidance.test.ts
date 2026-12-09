@@ -17,6 +17,29 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(guidance.autonomy_boundary).toContain('next_question 是信息缺口提示');
   });
 
+  it('关系与焦虑场景都能提供用户原话锚点', () => {
+    const cases = [
+      { latest: '他两天没有回我消息，我真的很难受。', expected: '他两天没有回我消息' },
+      { latest: '刷到别人做出成绩，我就想再加一个项目。', expected: '刷到别人做出成绩' },
+    ];
+    for (const item of cases) {
+      const analysis = analyzeConversation(item.latest);
+      const guidance = modelGuidanceFor(analysis, item.latest);
+      expect(guidance.open_question_allowed).toBe(true);
+      expect(guidance.question_anchor).toContain(item.expected);
+    }
+  });
+
+  it('用户明确邀请提问时，当前 Issue 的场景锚点仍可用', () => {
+    const context = '用户：最近工作压力很大，事情有点乱，心里着急。';
+    const latest = '你来引导我说清楚。';
+    const analysis = analyzeConversation(latest, context, { userTurnCount: 2 });
+    const guidance = modelGuidanceFor(analysis, latest);
+
+    expect(guidance.open_question_allowed).toBe(true);
+    expect(guidance.question_anchor).toContain('工作压力');
+  });
+
   it('明确拒问或暂停时，不把场景锚点作为继续提问的暗示', () => {
     const latest = '我只想说说，先别问我问题。';
     const analysis = analyzeConversation(latest);
