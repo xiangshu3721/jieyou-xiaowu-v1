@@ -1,4 +1,5 @@
 import type { LocalMessage, LocalSession } from './storage.js';
+import { validatedReplyParts } from './reply-parts.js';
 
 export const FIRST_WELCOME_MESSAGE_ID = 'jieyou-first-welcome';
 export const FIRST_WELCOME_MESSAGE = `嗨，欢迎你来。🌿
@@ -31,9 +32,7 @@ export function messagesForDisplay(session: Pick<LocalSession, 'id' | 'createdAt
 /** Old records only have `content`; malformed presentation data must never hide it. */
 export function replyPartsForDisplay(message: Pick<LocalMessage, 'role' | 'content' | 'replyParts'>) {
   if (message.role !== 'assistant') return [message.content];
-  const parts = message.replyParts?.map((part) => part.trim()).filter(Boolean).slice(0, 3) || [];
-  const canonical = message.content.trim().replace(/\r\n?/g, '\n');
-  return parts.length && parts.join('\n\n') === canonical ? parts : [message.content];
+  return validatedReplyParts(message.content, message.replyParts) || [message.content];
 }
 
 
