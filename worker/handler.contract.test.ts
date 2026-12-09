@@ -383,17 +383,17 @@ describe('worker handler API 契约', () => {
       },
       {
         issueId: 'issue-correction-action',
-        rawReply: '你急着想找到和主管谈的办法，但反复被临时任务打断的被动感，才是你现在最难受的地方。',
+        rawReply: '可以先把要谈的事收窄成一个具体事实和一个明确请求：临时任务不断塞进来，已经影响原定工作；和主管谈时先请他明确这几项任务的优先级与完成标准。',
         messages: [
           { role: 'user', content: '部门临时活都塞给我。', issueId: 'issue-correction-action' },
           { role: 'assistant', content: '这会不会让你更怀疑自己的能力？', issueId: 'issue-correction-action' },
           { role: 'user', content: '你别往自信上分析，我现在到底该怎么和主管谈？', issueId: 'issue-correction-action' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
       {
         issueId: 'issue-mm12',
-        rawReply: '你说想动一动，但房租临近时最让你慌的，可能是那种不知道还能不能撑住的不确定。',
+        rawReply: '先把下个月房租金额和手头可用的钱放在一起算清楚，看看具体差多少；先有这个数，再决定下一步怎么补这个缺口。',
         messages: [
           { role: 'user', content: '被裁以后，我白天装得没事，晚上就一直刷招聘软件。', issueId: 'issue-mm12' },
           { role: 'assistant', content: '这段时间像一直绷着。', issueId: 'issue-mm12' },
@@ -405,7 +405,7 @@ describe('worker handler API 契约', () => {
           { role: 'assistant', content: '可以，我们只找一个今天能动的地方。', issueId: 'issue-mm12' },
           { role: 'user', content: '那你说，我今天先做哪一件？', issueId: 'issue-mm12' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
       {
         issueId: 'issue-decline-advice',
@@ -439,11 +439,11 @@ describe('worker handler API 契约', () => {
       },
       {
         issueId: 'issue-explicit-action',
-        rawReply: '你不想再被安慰，而是很想摆脱眼前的卡住；我们可以先看看，到底是哪一点让你觉得没有余地。',
+        rawReply: '先不要一次处理所有问题。把眼前最影响你的那一件单独拎出来，找一个今天能尝试、风险较低的小动作。',
         messages: [
           { role: 'user', content: '不用安慰我，给我一个具体办法。', issueId: 'issue-explicit-action' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
     ];
     cases.forEach(({ rawReply }) => fetchMock.mockResolvedValueOnce(deepSeekResponse(rawReply)));
@@ -458,6 +458,7 @@ describe('worker handler API 契约', () => {
       expect(response.status).toBe(200);
       expect(body.reply).toBeTruthy();
       expect(body.analysis).toMatchObject({ ...item.expected, routing: 'AI_SUPPORT' });
+      if (item.expected.response_goal === 'HELP') expect(body.reply).not.toMatch(/[？?]/);
       expect(body.diagnostics).toEqual(expect.objectContaining({ fallback_used: expect.any(Boolean) }));
     }
   });
