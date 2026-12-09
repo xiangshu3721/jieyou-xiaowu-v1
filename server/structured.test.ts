@@ -117,6 +117,25 @@ describe('结构化 AI 输出校验', () => {
     expect(clarification.ask_question).toBe(true);
     expect(fallbackReply(clarification)).toMatch(/[？?]/);
     expect(fallbackReply(clarification, { allowQuestion: false })).not.toMatch(/[？?]/);
+
+    const actionContext = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const action = analyzeConversation('那怎么办呢？', actionContext, { userTurnCount: 5 });
+    expect(action).toMatchObject({
+      user_intent: 'WANTS_ACTION',
+      response_goal: 'HELP',
+      primary_response_strategy: 'PROVIDE_HELP',
+      ask_question: false,
+    });
+    const actionFallback = fallbackReply(action, {
+      latestUserMessage: '那怎么办呢？',
+      recentUserMessages: ['最近任务量很大很重，想到全部做完就觉得压得慌。'],
+    });
+    expect(actionFallback).toContain('今天必须完成');
+    expect(actionFallback).not.toMatch(/[？?]/);
+
+    const feedback = analyzeConversation('我又聊不动了');
+    expect(feedback.help_progress).toBe('NO_HELP');
+    expect(fallbackReply(feedback, { latestUserMessage: '我又聊不动了' })).not.toMatch(/[？?]/);
   });
 
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
@@ -135,8 +154,9 @@ describe('结构化 AI 输出校验', () => {
       .toBe('我听见你很累。');
 
     const action = analyzeConversation('现在我愿意做点事，但别给长计划。');
+    expect(action.response_goal).toBe('HELP');
     expect(normalizeUserReply('今天先把下个月房租和手头可用的钱写下来。', action))
-      .not.toContain('写下来');
+      .toContain('写下来');
   });
 
 
