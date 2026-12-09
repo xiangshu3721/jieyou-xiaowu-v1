@@ -299,6 +299,21 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('能不能帮我分析一下我为什么总在会议上沉默？').user_intent).toBe('WANTS_CLARITY');
   });
 
+  it('D11.6：用户说“然后呢/接下来呢”时推进当前话题，不再用澄清问题回应', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    for (const latest of ['然后呢', '那然后呢？', '接下来呢？']) {
+      const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
+      expect(analysis).toMatchObject({
+        user_intent: 'WANTS_CLARITY',
+        response_goal: 'MIRROR',
+        primary_response_strategy: 'CONTINUE',
+        ask_question: false,
+        next_question: null,
+        no_more_questions: false,
+      });
+    }
+  });
+
   it('P2：拒绝建议时不把被否定的行动词当作求助', () => {
     for (const text of [
       '别给我建议，我只想说说。',
