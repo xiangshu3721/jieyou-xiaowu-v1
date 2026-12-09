@@ -79,7 +79,7 @@ describe('D11｜高质量开放式提问的模型指导', () => {
   });
 
   it('D11.6：用户说“然后呢/接下来呢”时明确要求模型推进而不是提问', () => {
-    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
     for (const latest of ['然后呢', '那然后呢？', '所以然后呢？', '接下来呢？']) {
       const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
       const guidance = modelGuidanceFor(analysis, latest);
