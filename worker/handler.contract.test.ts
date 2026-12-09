@@ -44,6 +44,15 @@ async function json(response: Response) {
   return await response.json() as Record<string, any>;
 }
 
+function expectCanonicalReplyParts(body: Record<string, any>) {
+  const canonical = String(body.reply || '').trim().replace(/\r\n?/g, '\n');
+  expect(Array.isArray(body.reply_parts)).toBe(true);
+  expect(body.reply_parts.length).toBeGreaterThan(0);
+  expect(body.reply_parts.length).toBeLessThanOrEqual(3);
+  expect(body.reply_parts.every((part: unknown) => typeof part === 'string' && part.trim().length > 0)).toBe(true);
+  expect(body.reply_parts.join('\n\n')).toBe(canonical);
+}
+
 describe('worker handler API 契约', () => {
   beforeEach(() => {
     testClient += 1;
@@ -222,6 +231,7 @@ describe('worker handler API 契约', () => {
     const normalBody = await json(normal);
     expect(normalBody.reply_parts).toEqual(['先别急着把自己归成不自律。', '眼下更现实的是先把收入问题看清。']);
     expect(normalBody.reply).toBe('先别急着把自己归成不自律。\n\n眼下更现实的是先把收入问题看清。');
+    expectCanonicalReplyParts(normalBody);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const safety = await handleApi(request('/api/chat', 'POST', {
@@ -229,6 +239,59 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const safetyBody = await json(safety);
     expect(safetyBody.reply_parts).toEqual([emergencyReply]);
+    expectCanonicalReplyParts(safetyBody);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.3：结构化 JSON 回复先归一化，再生成与正文完全一致的展示气泡', async () => {
+    const canonical = '先别急着把自己归成不自律。\n\n眼下更现实的是先把收入问题看清。';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(JSON.stringify({ assistant_reply: canonical })));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-json-reply-pipeline',
+      messages: [{ role: 'user', content: '最近有点自由散漫，不知道该怎么赚钱。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.reply).toBe(canonical);
+    expect(body.reply_parts).toEqual(['先别急着把自己归成不自律。', '眼下更现实的是先把收入问题看清。']);
+    expect(body.diagnostics).toMatchObject({ fallback_used: false, model: 'deepseek-chat' });
+    expectCanonicalReplyParts(body);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.3：用户明确拒问时先移除模型追问，再生成展示气泡', async () => {
+    const modelReply = '我听见你今天真的很累。\n\n你最担心的是什么？';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(JSON.stringify({ assistant_reply: modelReply })));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-refusal-reply-pipeline',
+      messages: [{ role: 'user', content: '我只想倾诉，不想被问问题。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({ no_more_questions: true, ask_question: false });
+    expect(body.reply).toBe('我听见你今天真的很累。');
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.reply_parts).toEqual([body.reply]);
+    expectCanonicalReplyParts(body);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.3：不可解析模型输出进入受控 Fallback，仍返回完整 canonical reply_parts', async () => {
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-fallback-reply-pipeline',
+      messages: [{ role: 'user', content: '最近工作压力很大。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(body.diagnostics.codes).toContain('FALLBACK_USED');
+    expect(body.diagnostics.fallback_used).toBe(true);
+    expect(body.reply).toBeTruthy();
+    expectCanonicalReplyParts(body);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
