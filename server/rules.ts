@@ -143,7 +143,8 @@ const noHelpPatterns = [
   /(?:没有|没什么|没太多|缺少).{0,8}(?:启发|新视角|新东西|新发现)/,
   /(?:像|感觉像|有点像).{0,8}(?:去医院看病|看病|问诊|问病)/,
   /问诊感|像在问诊|像问诊/,
-  /(?:我|有点|感觉|现在|这段对话).{0,8}(?:聊不动了|聊不下去|聊不下去了|聊死了|聊死了)/,
+  /(?:我|有点|感觉|现在|这段对话).{0,8}(?:聊不动了|聊不下去|聊不下去了|聊死了)/,
+  /(?:不停|一直|总是|老是).{0,6}(?:问问问|追问|提问)|不停问问问/,
   /(?:共情|理解|接住).{0,6}(?:少了一点|不足|不够|太少)/,
   /(?:这段对话|跟你|和你|你).{0,10}(?:没|没有|缺少).{0,8}(?:推进|启发|新东西)/,
   /不是(?:我)?想解决(?:的)?(?:事|问题|事)/,
@@ -1178,10 +1179,10 @@ function strategyFor(routing: TriageRouting, intent: UserIntent, gaps: string[],
   if (routing === 'SAFETY_SUPPORT') return '先确认现实安全并提供当地紧急求助方向，暂停普通建议、测评与商业推荐';
   if (routing === 'PROFESSIONAL_REFERRAL') return '说明普通成长支持边界，提供合适的专业求助方向，不把 AI 结论当作诊断';
   if (routing === 'HUMAN_MENTOR') return '先做阶段性镜像和前端导诊摘要，说明为什么真人更适合，不再进入 D3 深度探索';
+  if (selected === 'REFRAME') return '承认当前回应没有带来帮助，具体接住用户反馈；停止追问，换一个有价值的新视角或留白，不辩解、不复述';
   if (intent === 'WANTS_COMFORT') return '具体回应用户已表达的处境，先陪伴和倾听，不急着给建议';
   if (assessment.needed) return `短镜像后说明测评用途，推荐${assessment.recommended_tool}，明确它只是辅助参考，不是诊断`;
   if (selected === 'PROVIDE_HELP') return '直接给一个眼下可执行的支持，不用固定提问收尾';
-  if (selected === 'REFRAME') return '承认当前回应没有带来帮助，具体接住用户反馈；停止追问，换一个有价值的新视角或留白，不辩解、不复述';
   if (gaps.length) return `短镜像后只推进一个最高价值缺口：${gaps[0]}`;
   if (selected === 'EMPATHIZE') return '用具体、克制的语言接住用户，不急着追问或给结论';
   if (selected === 'MIRROR') return '镜像用户已经说出的事实和感受，避免加入未经确认的解释';
