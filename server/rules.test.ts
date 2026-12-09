@@ -876,6 +876,7 @@ describe('解忧小屋智能导诊规则', () => {
         ['没有然后，没有启发，也没有后面的提问', 'NO_INSIGHT'],
         ['我又聊不动了', 'STALLED'],
         ['有点聊不下去了', 'STALLED'],
+        ['我感觉他已经有点聊不下去', 'STALLED'],
         ['问题太长，让人难以对话下去', 'INTERROGATIVE'],
       ];
       for (const [message, expected] of cases) {
@@ -883,6 +884,7 @@ describe('解忧小屋智能导诊规则', () => {
         expect(detectHelpProgress(message)).toBe('NO_HELP');
       }
       expect(detectDialogueQualityFeedback('我和伴侣最近聊不下去')).toEqual([]);
+      expect(detectDialogueQualityFeedback('我和伴侣最近沟通聊不下去')).toEqual([]);
     });
 
     it('D11.4：对话质量负反馈触发修复动作并在本轮停止追问，不自动导向真人', () => {
