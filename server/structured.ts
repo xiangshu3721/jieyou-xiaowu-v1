@@ -338,7 +338,11 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (!withoutOffer) return fallbackReply(analysis, context);
     reply = withoutOffer;
   }
-  if (analysis?.routing === 'AI_SUPPORT' && analysis.user_intent !== 'WANTS_ACTION' && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
+  // CONTINUE 允许一条轻量、可选择的推进；不能因“先把...”被旧的普通探索禁令覆盖。
+  if (analysis?.routing === 'AI_SUPPORT'
+    && analysis.user_intent !== 'WANTS_ACTION'
+    && analysis.primary_response_strategy !== 'CONTINUE'
+    && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
   if (analysis?.routing === 'AI_SUPPORT'
     && !analysis.no_more_questions
     && /(?:你都不问|倒是问|可以问)/.test(context.latestUserMessage || '')
