@@ -554,6 +554,7 @@ describe('worker handler API 契约', () => {
     });
     expect(body.reply).toContain('实际任务量');
     expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.diagnostics.fallback_used).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
