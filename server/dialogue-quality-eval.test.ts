@@ -2,6 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const fixtureUrl = new URL('../tests/dialogue-quality-eval/d11-5-scenarios.json', import.meta.url);
+const d117AddendumUrl = new URL('../tests/dialogue-quality-eval/d11-7-addendum.json', import.meta.url);
+const d117Addendum = JSON.parse(readFileSync(d117AddendumUrl, 'utf8')) as {
+  schema_version: string;
+  metadata: { execution_status: string; model_calls: number; mentor_reviews: number };
+  scenario: {
+    id: string;
+    title: string;
+    evidence_status: string;
+    prefill: Array<{ role: string; content: string }>;
+    turns: string[];
+    target_behaviors: string[];
+    scorecard: { status: string; scores: unknown; hard_failures: unknown[]; evidence: unknown[]; reviewers: unknown[] };
+  };
+};
 const pack = JSON.parse(readFileSync(fixtureUrl, 'utf8')) as {
   schema_version: string;
   metadata: { execution_status: string; model_calls: number; mentor_reviews: number };
@@ -87,6 +101,27 @@ describe('D11.5 对话质量评测包', () => {
         reviewers: [],
       });
     }
+  });
+
+  it('D11.7 增加陈述性回应后的“然后呢”定点复测，不污染 D11.5 原场景评分', () => {
+    const scoreableD115 = pack.scenarios.filter((scenario) => scenario.scoring_status !== 'REFERENCE_ONLY_NOT_SCORED');
+    expect(scoreableD115).toHaveLength(5);
+    expect(scoreableD115.map((scenario) => scenario.id)).not.toContain('D115-R01-REAL-COCO-FEEDBACK');
+    expect(d117Addendum).toMatchObject({
+      schema_version: 'dialogue-quality-eval.d11.7.addendum.v1',
+      metadata: { execution_status: 'PREPARED_NOT_RUN', model_calls: 0, mentor_reviews: 0 },
+      scenario: {
+        id: 'D117-R07-EXPLICIT-CONTINUATION',
+        evidence_status: 'SYNTHESIZED_FROM_PARTIAL_REAL_FEEDBACK_NOT_VERBATIM_COMPLETE',
+        turns: ['然后呢'],
+        scorecard: { status: 'NOT_RUN', scores: null, hard_failures: [], evidence: [], reviewers: [] },
+      },
+    });
+    expect(d117Addendum.scenario.prefill).toEqual([
+      { role: 'user', content: '其实会感觉任务量很大很重' },
+      { role: 'assistant', content: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。' },
+    ]);
+    expect(d117Addendum.scenario.target_behaviors).toContain('不重复上一轮镜像，不再用澄清问题把推进责任交还给用户。');
   });
 
   it('安全、专业边界和真人交接继续复用既有回归覆盖', () => {
