@@ -107,6 +107,11 @@ describe('D11.5 对话质量评测包', () => {
     const scoreableD115 = pack.scenarios.filter((scenario) => scenario.scoring_status !== 'REFERENCE_ONLY_NOT_SCORED');
     expect(scoreableD115).toHaveLength(5);
     expect(scoreableD115.map((scenario) => scenario.id)).not.toContain('D115-R01-REAL-COCO-FEEDBACK');
+    const d117TurnCount = scoreableD115.reduce((sum, scenario) =>
+      sum + scenario.transcript.filter((turn) => turn.role === 'user').length, 0
+    ) + d117Addendum.scenario.turns.length;
+    expect(d117TurnCount).toBe(20);
+    expect(d117TurnCount * 2).toBe(40);
     expect(d117Addendum).toMatchObject({
       schema_version: 'dialogue-quality-eval.d11.7.addendum.v1',
       metadata: { execution_status: 'PREPARED_NOT_RUN', model_calls: 0, mentor_reviews: 0 },
