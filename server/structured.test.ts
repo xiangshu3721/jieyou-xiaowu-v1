@@ -151,6 +151,29 @@ describe('结构化 AI 输出校验', () => {
     expect(reply).not.toContain('你现在最想先弄清');
   });
 
+  it('D11.8：CONTINUE 保留有效推进内容，拦截模型附加追问；纯追问降级', () => {
+    const analysis = analyzeConversation(
+      '然后呢',
+      '用户：其实会感觉任务量很大很重',
+      { userTurnCount: 2, precedingAssistantReply: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。' },
+    );
+    expect(analysis.primary_response_strategy).toBe('CONTINUE');
+    const context = {
+      latestUserMessage: '然后呢',
+      recentUserMessages: ['其实会感觉任务量很大很重', '然后呢'],
+    };
+    const withQuestion = normalizeUserReply(
+      '这里其实有两层压力：事情多，以及想到必须全部做完时的压迫感。你更想先处理哪一头？',
+      analysis,
+      context,
+    );
+    expect(withQuestion).toContain('两层压力');
+    expect(withQuestion).not.toMatch(/[？?]/);
+    const onlyQuestion = normalizeUserReply('那你想先处理哪一头？', analysis, context);
+    expect(onlyQuestion).toContain('两层压力');
+    expect(onlyQuestion).not.toMatch(/[？?]/);
+  });
+
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
     const comfort = analyzeConversation('我只想把这些乱七八糟的感觉说出来。');
     expect(normalizeUserReply('那就说吧。你最怕的是什么？', comfort)).toBe('那就说吧。');
