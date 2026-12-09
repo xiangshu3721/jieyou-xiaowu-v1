@@ -107,7 +107,7 @@ Issue #59 在 2026-11-29 记录过真实生产体验反馈：
 |---|---|---|
 | REFERENCE_DESIGN | COMPLETED | 本文列出用例与五维标准 |
 | PROMPT_GUIDANCE | PASS | 规则已装载到 `prompts.chat`，并由测试核验 |
-| RULE_HANDLER | PENDING_CI | D11.2 已补充回复归一化优先级回归，待本轮 CI |
+| RULE_HANDLER | PASS | D11.1/D11.2 场景锚点、拒问、纠正与回复归一化回归均通过；33 个测试文件 / 474 项 |
 | REAL_MODEL | NOT_TESTED | 按用户要求不调用 DeepSeek |
 | MENTOR_BLIND | NOT_TESTED | 未做导师盲评 |
 | STAGING | NOT_DEPLOYED | 未部署 |
