@@ -328,6 +328,12 @@ describe('解忧小屋智能导诊规则', () => {
       next_question: null,
     });
 
+    const suggestion = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: '你可以先把任务量和想要一次做完的压力分开看。',
+    });
+    expect(suggestion.primary_response_strategy).toBe('CONTINUE');
+
     const priorQuestion = analyzeConversation('然后呢', userOnlyContext, {
       userTurnCount: 2,
       precedingAssistantReply: '哪一件事最让你难以推进？',
