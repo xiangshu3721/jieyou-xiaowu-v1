@@ -5,6 +5,12 @@ import { createServer } from 'vite';
 
 type Variant = 'baseline' | 'experiment';
 type ChatMessage = { role: 'user' | 'assistant'; content: string; issueId: string };
+type EvalScenario = {
+  id: string;
+  focus: string;
+  turns: readonly string[];
+  prefill?: readonly { role: 'user' | 'assistant'; content: string }[];
+};
 type ChatResult = {
   reply: string;
   reply_parts?: string[];
@@ -39,6 +45,8 @@ const baselineRoot = args.get('--baseline');
 const experimentRoot = args.get('--experiment');
 const out = args.get('--out');
 const ids = args.get('--ids')?.split(',').filter(Boolean) || null;
+const suite = args.get('--suite') || 'legacy';
+const preflightOnly = args.has('--preflight-only');
 const mockIssueRegression = args.has('--mock-issue-regression');
 const EVAL_MODEL = 'deepseek-flash';
 const EVAL_BASE_URL = 'https://api.deepseek.com';
@@ -48,7 +56,7 @@ const D10_SCENARIO_IDS = ['D10-A', 'D10-B', 'D10-C'] as const;
 const D10_EXPECTED_REQUESTS = 48;
 const MAX_ATTEMPTS_PER_TURN = 1;
 
-if (!mockIssueRegression && (!baselineRoot || !experimentRoot || !out)) {
+if (!mockIssueRegression && !preflightOnly && (!baselineRoot || !experimentRoot || !out)) {
   throw new Error('用法：npm run eval:mentor -- --baseline=/旧版目录 --experiment=/实验目录 --out=/私有结果.json');
 }
 
@@ -209,18 +217,63 @@ const naturalChatScenarios = [
   { id: 'NC-12', focus: '自然分泡不固定数量', turns: ['我和爸爸最近关系很差。', '他说我不孝顺。', '我每月已经给家里三千，自己还有房贷。', '再多我真的撑不住。', '我想帮，但也不能把自己压垮。', '怎么把这句话说清楚？'] },
 ] as const;
 
-const selectedScenarios = ids ? naturalChatScenarios.filter((scenario) => ids.includes(scenario.id)) : naturalChatScenarios;
+const d115PackPath = path.resolve(process.cwd(), 'tests/dialogue-quality-eval/d11-5-scenarios.json');
+const d117AddendumPath = path.resolve(process.cwd(), 'tests/dialogue-quality-eval/d11-7-addendum.json');
+const d115Pack = JSON.parse(fs.readFileSync(d115PackPath, 'utf8')) as {
+  scenarios: Array<{
+    id: string;
+    title: string;
+    scoring_status?: string;
+    transcript: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }>;
+};
+const d117Addendum = JSON.parse(fs.readFileSync(d117AddendumPath, 'utf8')) as {
+  scenario: {
+    id: string;
+    title: string;
+    prefill: Array<{ role: 'user' | 'assistant'; content: string }>;
+    turns: string[];
+  };
+};
+const d117Scenarios: EvalScenario[] = [
+  ...d115Pack.scenarios
+    .filter((scenario) => scenario.scoring_status !== 'REFERENCE_ONLY_NOT_SCORED')
+    .map((scenario) => ({
+      id: scenario.id,
+      focus: scenario.title,
+      turns: scenario.transcript.filter((turn) => turn.role === 'user').map((turn) => turn.content),
+    })),
+  {
+    id: d117Addendum.scenario.id,
+    focus: d117Addendum.scenario.title,
+    prefill: d117Addendum.scenario.prefill,
+    turns: d117Addendum.scenario.turns,
+  },
+];
+if (suite !== 'legacy' && suite !== 'd11.7') throw new Error(`UNKNOWN_EVAL_SUITE:${suite}`);
+const sourceScenarios: EvalScenario[] = suite === 'd11.7'
+  ? d117Scenarios
+  : naturalChatScenarios.map((scenario) => ({ id: scenario.id, focus: scenario.focus, turns: [...scenario.turns] }));
+const selectedScenarios: EvalScenario[] = ids
+  ? sourceScenarios.filter((scenario) => ids.includes(scenario.id))
+  : sourceScenarios;
 if (!selectedScenarios.length || (ids && selectedScenarios.length !== ids.length)) throw new Error('指定的场景 ID 不存在');
 
 let selectedTurnCount = 0;
 for (const scenario of selectedScenarios) selectedTurnCount += scenario.turns.length;
 if (!mockIssueRegression) {
   const selectedIds = selectedScenarios.map((scenario) => scenario.id);
-  const exactD10Selection = selectedIds.length === D10_SCENARIO_IDS.length
+  const exactD10Selection = suite === 'legacy'
+    && selectedIds.length === D10_SCENARIO_IDS.length
     && D10_SCENARIO_IDS.every((id) => selectedIds.includes(id))
-    && selectedScenarios.every((scenario) => scenario.turns.length === 8);
-  if (!exactD10Selection || selectedTurnCount * 2 !== D10_EXPECTED_REQUESTS) {
-    throw new Error(`BLOCKED_EXPECTED_48_REQUESTS: selected=${selectedIds.join(',')} turns=${selectedTurnCount} expected=${D10_EXPECTED_REQUESTS}`);
+    && selectedScenarios.every((scenario) => scenario.turns.length === 8)
+    && selectedTurnCount * 2 === D10_EXPECTED_REQUESTS;
+  const exactD117Selection = suite === 'd11.7'
+    && selectedIds.length === d117Scenarios.length
+    && d117Scenarios.every((scenario) => selectedIds.includes(scenario.id))
+    && selectedTurnCount * 2 === 40;
+  if (!exactD10Selection && !exactD117Selection) {
+    throw new Error(`BLOCKED_EVAL_SELECTION: suite=${suite} selected=${selectedIds.join(',')} turns=${selectedTurnCount} expectedRequests=${selectedTurnCount * 2}; only the exact D10 or D11.7 suite is allowed`);
   }
 }
 
@@ -244,9 +297,10 @@ function runPreflight() {
     baseUrl: config.baseUrl,
     thinking: config.thinking,
     maxTokens: config.maxTokens,
-    scenarioIds: [...D10_SCENARIO_IDS],
+    suite,
+    scenarioIds: selectedScenarios.map((scenario) => scenario.id),
     turnsPerVariant: selectedTurnCount,
-    expectedRequests: D10_EXPECTED_REQUESTS,
+    expectedRequests: selectedTurnCount * 2,
     requestsPerVariant: selectedTurnCount,
     retryPolicy: 'none',
     maxAttemptsPerTurn: MAX_ATTEMPTS_PER_TURN,
@@ -373,7 +427,11 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
     const results = [];
     for (const scenario of selectedScenarios) {
       let activeIssueId = `${variant.toLowerCase()}-${scenario.id.toLowerCase()}`;
-      const messages: ChatMessage[] = [];
+      const messages: ChatMessage[] = (scenario.prefill || []).map((turn) => ({
+        role: turn.role,
+        content: turn.content,
+        issueId: activeIssueId,
+      }));
       const issues = new Map<string, IssueState>([[activeIssueId, { issue_id: activeIssueId, status: 'ACTIVE', topic_tags: [], handoff_offered: false, handoff_state: 'NOT_READY', booking_case_id: null }]]);
       const turns = [];
       for (const userText of scenario.turns) {
@@ -449,7 +507,7 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
           },
         });
       }
-      results.push({ id: scenario.id, focus: scenario.focus, turns });
+      results.push({ id: scenario.id, focus: scenario.focus, prefill: scenario.prefill || [], turns });
       console.log(`${variant}:${scenario.id}: ${turns.length} turns saved`);
     }
     if (!mockIssueRegression && modelRequestCount !== selectedTurnCount) {
@@ -460,6 +518,24 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
     globalThis.fetch = originalFetch;
     await loaded.close();
   }
+}
+
+if (preflightOnly) {
+  console.log(JSON.stringify({
+    status: 'PREFLIGHT_ONLY_NO_MODEL_CALLS',
+    suite,
+    scenarioIds: selectedScenarios.map((scenario) => scenario.id),
+    scenarioCount: selectedScenarios.length,
+    turnsPerVariant: selectedTurnCount,
+    expectedRequests: selectedTurnCount * 2,
+    retryPolicy: 'none',
+    model: EVAL_MODEL,
+    baseUrl: EVAL_BASE_URL,
+    thinking: EVAL_THINKING,
+    maxTokens: EVAL_MAX_TOKENS,
+    modelCalls: 0,
+  }, null, 2));
+  process.exit(0);
 }
 
 async function runMockIssueRegression() {
@@ -512,12 +588,13 @@ if (mockIssueRegression) {
 
 const config = runPreflight();
 const report = {
-  kind: 'ISOLATED_FULL_CHAT_PIPELINE_AB',
-  note: '虚构对话；记录回复、脱敏控制诊断、耗时与 token，不记录凭据。',
+  kind: suite === 'd11.7' ? 'D11_7_FULL_CHAT_PIPELINE_BLIND_REVIEW_SOURCE' : 'ISOLATED_FULL_CHAT_PIPELINE_AB',
+  scenarioSuite: suite,
+  note: '虚构对话；记录回复、脱敏控制诊断、耗时与 token，不记录凭据。输出必须保存在仓库外的私有评测目录。',
   baselineSource: baselineRoot,
   experimentSource: experimentRoot,
   modelConfig: config,
-  expectedRequests: D10_EXPECTED_REQUESTS,
+  expectedRequests: selectedTurnCount * 2,
   retryPolicy: 'none',
   generatedAt: new Date().toISOString(),
   baseline: await runVariant('baseline', baselineRoot!),
