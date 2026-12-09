@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -127,6 +128,26 @@ describe('D11.5 对话质量评测包', () => {
       { role: 'assistant', content: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。' },
     ]);
     expect(d117Addendum.scenario.target_behaviors).toContain('不重复上一轮镜像，不再用澄清问题把推进责任交还给用户。');
+  });
+
+  it('D11.7 preflight 实际解析六个场景与40次请求预算，且不调用模型', () => {
+    const result = spawnSync(process.execPath, [
+      '--import', 'tsx',
+      'scripts/eval-mature-mentor.ts',
+      '--suite=d11.7',
+      '--preflight-only',
+    ], { cwd: process.cwd(), encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    const output = JSON.parse(result.stdout) as Record<string, unknown>;
+    expect(output).toMatchObject({
+      status: 'PREFLIGHT_ONLY_NO_MODEL_CALLS',
+      suite: 'd11.7',
+      scenarioCount: 6,
+      turnsPerVariant: 20,
+      expectedRequests: 40,
+      modelCalls: 0,
+    });
+    expect(result.stderr).toBe('');
   });
 
   it('安全、专业边界和真人交接继续复用既有回归覆盖', () => {
