@@ -605,9 +605,12 @@ export function isExplicitContinuationRequest(text: string, contextText = '') {
     .at(-1);
   if (!previousAssistant) return false;
   const previousReply = previousAssistant.replace(/^AI[：:]\s*/, '').trim();
+  // “你可以先……”是陈述性支持，不应因包含“你可以”被误判为提问。
+  // 无问号的显式提问仍通过窄范围疑问表达识别。
   return Boolean(previousReply)
     && !/[？?]/.test(previousReply)
-    && !/(?:你愿意|你可以|能不能|告诉我|说说|哪一件|哪一部分|什么|吗|呢)/.test(previousReply);
+    && !/(?:你愿意|能不能|要不要|你想不想|告诉我|说说|哪一件|哪一部分)/.test(previousReply)
+    && !/(?:什么|吗|呢)[。.!！]?$/.test(previousReply);
 }
 
 function correctionDeclinesExploration(text: string) {
