@@ -19,7 +19,7 @@ import type {
   UserIntent,
   ValueLevel,
 } from '../src/shared.js';
-import { analyzeConversation, emergencyReply, isDuplicateQuestion, isMedicationDecisionRequest, questionField, safetyClarificationReply } from './rules.js';
+import { analyzeConversation, emergencyReply, hasConcreteSupportContext, isDuplicateQuestion, isMedicationDecisionRequest, questionField, safetyClarificationReply } from './rules.js';
 
 export interface ParsedAssistantOutput {
   analysis: Partial<ConversationAnalysis>;
@@ -531,7 +531,8 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
     return '这件事可能需要合格的专业人员进一步评估和支持。我可以先帮你把当前困扰整理清楚，但不会替代医疗、心理、法律或金融专业意见。';
   }
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
-  if (analysis.routing === 'AI_SUPPORT' && analysis.response_goal === 'HELP') return practicalFallback(analysis, userContext);
+  if (analysis.routing === 'AI_SUPPORT' && (analysis.response_goal === 'HELP'
+    || (analysis.user_intent === 'WANTS_ACTION' && hasConcreteSupportContext(userContext)))) return practicalFallback(analysis, userContext);
   if (analysis.user_intent === 'WANTS_CLARITY' && analysis.reply_length === 'SHORT' && /焦虑|难受|压力大|低落|紧张/.test(latestUserMessage)) {
     return '听起来这阵子的焦虑一直在缠着你。你愿意先说说，它通常在什么情境下最明显吗？';
   }
