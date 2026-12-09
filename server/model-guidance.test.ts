@@ -78,6 +78,22 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(guidance.autonomy_boundary).toContain('先基于已知事实给一个具体');
   });
 
+  it('D11.6：用户说“然后呢/接下来呢”时明确要求模型推进而不是提问', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    for (const latest of ['然后呢', '那然后呢？', '接下来呢？']) {
+      const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
+      const guidance = modelGuidanceFor(analysis, latest);
+      expect(guidance).toMatchObject({
+        continue_without_question: true,
+        open_question_allowed: false,
+        response_strategy: 'CONTINUE',
+        next_question: null,
+      });
+      expect(guidance.autonomy_boundary).toContain('不是继续盘问');
+      expect(guidance.autonomy_boundary).toContain('新的观察、判断或轻量支持');
+    }
+  });
+
   it('D11.4：用户反馈重复、问诊或缺少启发时，模型本轮停止追问', () => {
     for (const latest of ['我又聊不动了', '就是感觉重复了我的话', '没有启发', '像在问诊']) {
       const analysis = analyzeConversation(latest, '用户：我最近工作压力很大。', { userTurnCount: 4 });
