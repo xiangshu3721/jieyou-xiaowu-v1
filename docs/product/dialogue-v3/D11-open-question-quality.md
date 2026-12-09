@@ -115,7 +115,9 @@ Issue #59 在 2026-11-29 记录过真实生产体验反馈：
 
 ## 九、预期变更文件
 
-- `server/structured.ts`\n- `server/structured.test.ts`\n- `server/model-guidance.ts`
+- `server/structured.ts`
+- `server/structured.test.ts`
+- `server/model-guidance.ts`
 - `server/model-guidance.test.ts`
 - `ai/naturalness-rules.md`
 - `docs/product/dialogue-v3/D11-open-question-quality.md`
