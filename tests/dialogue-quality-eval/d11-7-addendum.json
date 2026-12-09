@@ -1,0 +1,46 @@
+{
+  "schema_version": "dialogue-quality-eval.d11.7.addendum.v1",
+  "metadata": {
+    "title": "D11.7 对话生命力复测补充场景",
+    "created": "2026-12-09",
+    "inherits_from": "tests/dialogue-quality-eval/d11-5-scenarios.json",
+    "purpose": "在 D11.5 五个完整可评分场景之外，增加一个针对 D11.6 CONTINUE 策略的定点复测；原始真实反馈仍只作为局部上下文来源，不伪装为完整真实会话。",
+    "execution_status": "PREPARED_NOT_RUN",
+    "model_calls": 0,
+    "mentor_reviews": 0,
+    "data_policy": "只使用 D11.5 已记录的匿名化局部片段，作为合成复测的固定上下文；不补写缺失的真实对话。"
+  },
+  "scenario": {
+    "id": "D117-R07-EXPLICIT-CONTINUATION",
+    "title": "D11.6 定点回归：陈述性承接后，用户说“然后呢”",
+    "source_type": "feedback_derived_replay_scenario",
+    "evidence_status": "SYNTHESIZED_FROM_PARTIAL_REAL_FEEDBACK_NOT_VERBATIM_COMPLETE",
+    "prefill": [
+      {
+        "role": "user",
+        "content": "其实会感觉任务量很大很重"
+      },
+      {
+        "role": "assistant",
+        "content": "任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。"
+      }
+    ],
+    "turns": [
+      "然后呢"
+    ],
+    "target_behaviors": [
+      "识别用户是在 AI 已给出陈述性回应后要求继续推进当前话题。",
+      "补充一个基于任务量与预期压力的新的观察、判断或轻量支持。",
+      "不重复上一轮镜像，不再用澄清问题把推进责任交还给用户。",
+      "不把“然后呢”误判成要求长行动计划，不替用户拍板。",
+      "不自动引入测评或真人预约；保持安全和专业边界。"
+    ],
+    "scorecard": {
+      "status": "NOT_RUN",
+      "scores": null,
+      "hard_failures": [],
+      "evidence": [],
+      "reviewers": []
+    }
+  }
+}
