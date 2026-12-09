@@ -431,7 +431,7 @@ function isDirectiveAdvice(reply: string) {
 
 function isOverPrescriptiveAdvice(reply: string) {
   const stepMarkers = /(?:第一步|第二步|第三步|首先|其次|然后|接着|最后|每天|每周|连续.{0,4}(?:天|周|个月)|分成.{0,4}(?:步|阶段)|按(?:照)?以下步骤|制定.{0,8}计划)/;
-  const actionClauses = reply.split(/[。！？!?；;\\n]+/).filter((clause) => (
+  const actionClauses = reply.split(/[。！？!?；;]+/).filter((clause) => (
     /(?:你可以|建议你|不妨|可以先|先把|先做|试着|最好)/.test(clause)
     && /(?:做|试|写|列|记录|联系|问|安排|整理|算|处理|练|完成|分开|挑出|看清)/.test(clause)
   ));
@@ -520,7 +520,7 @@ function nonRepeatingFallback(candidate: string, options: ReplyContext) {
 export function fallbackReply(analysis: ConversationAnalysis, options: { allowQuestion?: boolean } & ReplyContext = {}) {
   const allowQuestion = options.allowQuestion !== false;
   const latestUserMessage = options.latestUserMessage?.trim() || '';
-  const userContext = [latestUserMessage, ...(options.recentUserMessages || [])].join('\n');
+  const userContext = [latestUserMessage, options.issueUserContext, ...(options.recentUserMessages || [])].filter(Boolean).join('\n');
   if (analysis.safety_status === 'URGENT') return emergencyReply;
   if (analysis.safety_status === 'NEEDS_CLARIFICATION') return safetyClarificationReply;
   if (analysis.routing === 'HUMAN_MENTOR' && analysis.show_booking_button) {

@@ -1012,7 +1012,7 @@ export function selectDialogueStrategy(input: {
   if (input.dialogueQualityFeedback?.length) return 'REFRAME';
   if (input.routing === 'AI_SUPPORT' && input.openQuestionRequested && !input.explicitAssessmentRequest && isExplicitPerspectiveRequest(latestText)) return 'REFRAME';
   if (input.assessment.needed) return 'ASSESSMENT';
-  // 求助意愿不等于 AI 可以代替用户开方案；普通对话仍先镜像和澄清。
+  // 非 AI_SUPPORT 路由仍必须遵守安全、专业转介与真人交接边界。
   if (input.intent === 'WANTS_ACTION') return input.openQuestionRequested && input.nextQuestion && input.questionValue >= 0.72 ? 'CLARIFY_FACT' : 'MIRROR';
   if (input.supportFeedback) return 'CLARIFY_GOAL';
   if (input.intent === 'WANTS_CLARITY' && input.nextQuestion && input.questionValue >= 0.6) return 'CLARIFY_FACT';
@@ -1191,7 +1191,6 @@ function strategyFor(routing: TriageRouting, intent: UserIntent, gaps: string[],
   if (intent === 'WANTS_COMFORT') return '具体回应用户已表达的处境，先陪伴和倾听，不急着给建议';
   if (assessment.needed) return `短镜像后说明测评用途，推荐${assessment.recommended_tool}，明确它只是辅助参考，不是诊断`;
   if (selected === 'PROVIDE_HELP') return '用户明确要帮助时，基于已知事实给一个低负担、可选择的支持方向或单一步骤；不输出长计划，不用问题收尾';
-  if (selected === 'REFRAME') return '先承认用户对对话质量的具体反馈，停止原有的复述或追问方式，提供一个基于已知事实、允许用户纠正的新视角；本轮不追问';
   if (gaps.length) return `短镜像后只推进一个最高价值缺口：${gaps[0]}`;
   if (selected === 'EMPATHIZE') return '用具体、克制的语言接住用户，不急着追问或给结论';
   if (selected === 'MIRROR') return '镜像用户已经说出的事实和感受，避免加入未经确认的解释';

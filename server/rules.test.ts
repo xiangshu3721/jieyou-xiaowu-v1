@@ -886,7 +886,11 @@ describe('解忧小屋智能导诊规则', () => {
     });
 
     it('D11.4：对话质量负反馈触发修复动作并在本轮停止追问，不自动导向真人', () => {
-      const context = '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。\\nAI：你白天一般怎么撑过去？\\n用户：迷迷瞪瞪的，听着就挺累的。';
+      const context = [
+        '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。',
+        'AI：你白天一般怎么撑过去？',
+        '用户：迷迷瞪瞪的，听着就挺累的。',
+      ].join('\n');
       const analysis = analyzeConversation('有点聊不下去了', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
       expect(analysis).toMatchObject({
         routing: 'AI_SUPPORT',
@@ -901,7 +905,11 @@ describe('解忧小屋智能导诊规则', () => {
     });
 
     it('D11.4：用户明确问怎么办时直接进入有限帮助，不再用缺口问题拖延', () => {
-      const context = '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。\\nAI：你白天一般怎么撑过去？\\n用户：迷迷瞪瞪的，听着就挺累的。';
+      const context = [
+        '用户：最近这几天白天总觉得很困，晚上又舍不得睡，想多留一点自己的时间。',
+        'AI：你白天一般怎么撑过去？',
+        '用户：迷迷瞪瞪的，听着就挺累的。',
+      ].join('\n');
       const action = analyzeConversation('那怎么办呢', context, { userTurnCount: 4, controlIntent: 'GENERAL_CHAT' });
       expect(action).toMatchObject({
         routing: 'AI_SUPPORT',
