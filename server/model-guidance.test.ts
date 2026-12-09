@@ -111,5 +111,9 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     expect(prompts.chat).toContain('对话必须产生有效推进');
     expect(prompts.chat).toContain('question_anchor');
     expect(prompts.chat).toContain('避免默认用二选一、是非题、0–10 分或“睡眠/工作/关系”等并列类别');
+    expect(prompts.chat).toContain('用户说“然后呢/接下来呢”时');
+    expect(prompts.chat).toContain('用户明确求助时可给低风险、可选择的一步支持');
+    expect(prompts.chat).not.toContain('即使用户要求方法，也先具体镜像和澄清');
+    expect(prompts.chat).not.toContain('不把“怎么办”当成 AI 可以给方案的授权');
   });
 });
