@@ -17,14 +17,14 @@ export function modelGuidanceFor(analysis: ConversationAnalysis, latestUserMessa
     reply_length: analysis.reply_length,
     ask_question: analysis.ask_question,
     no_more_questions: analysis.no_more_questions,
-    // `ask_question` is only the server's suggested structured gap. When it is
-    // false but `no_more_questions` is also false, the model may still ask one
-    // natural, context-specific open question if that is the most useful move.
-    open_question_allowed: !analysis.no_more_questions,
+    // HELP 请求本轮先提供实际支持，不允许用追问替代回答；NO_HELP 反馈本轮先承认并改变方式。
+    open_question_allowed: !analysis.no_more_questions && analysis.response_goal !== 'HELP' && analysis.help_progress !== 'NO_HELP',
     response_strategy: analysis.primary_response_strategy,
     // D11: carry one current-Issue user-stated anchor so open questions stay concrete.
-    question_anchor: analysis.no_more_questions ? null : analysis.problem_map.scene_summary,
-    autonomy_boundary: '普通对话不得给答案、步骤、练习、行动清单或替用户决定；即使用户要求方法，也先镜像已知处境，帮助其看见感受、矛盾、需要或可选方向。普通探索若确有价值，只问一个问题：优先以 question_anchor 或用户最新明确表达中的具体事件、行为、选择或冲突为锚点，只探一个尚未说清且会改变理解/支持的未知点。next_question 是信息缺口提示，不是必须照抄的问卷；应转写成自然、可自由叙述的问题。不要列举用户未提及的睡眠、工作、关系等领域，不默认使用二选一、是非题或量表，也不要在已有具体场景时泛问“你最在意什么/能多说吗”。没有可靠锚点或没有高价值未知点时可以留白。只在安全、专业边界或明确预约时遵循相应服务义务。',
+    question_anchor: analysis.no_more_questions || analysis.response_goal === 'HELP' || analysis.help_progress === 'NO_HELP'
+      ? null
+      : analysis.problem_map.scene_summary,
+    autonomy_boundary: '普通对话不得替用户拍板或给高负担长计划。用户明确问怎么办/怎么做/下一步时，response_goal=HELP：先基于已知事实给一个具体、低风险、可选择的方向或第一步，不要只反问，也不要先说不急着给方法；只有答案确实会改变建议时才补一个必要问题。用户只想倾诉或拒绝建议时不主动给方案。help_progress=NO_HELP 表示用户正在反馈当前对话无帮助：先具体承认哪里没做好，本轮停止追问，不辩解、不重复用户原话；改用新的理解、视角或实际回应。普通探索若确有价值，只问一个问题：优先以 question_anchor 或用户最新明确表达中的具体事件、行为、选择或冲突为锚点，只探一个尚未说清且会改变理解/支持的未知点。next_question 是信息缺口提示，不是必须照抄的问卷；不要列举用户未提及的领域，不默认使用二选一、是非题或量表，也不要在已有具体场景时泛问“你最在意什么/能多说吗”。没有可靠锚点或没有高价值未知点时可以留白。安全、专业边界和明确预约仍遵循服务端规则。',
     next_question: analysis.ask_question ? analysis.next_question : null,
     routing: analysis.routing,
     safety_status: analysis.safety_status,
