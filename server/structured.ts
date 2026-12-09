@@ -516,17 +516,19 @@ function continuationFallback(analysis: ConversationAnalysis, contextText: strin
   return '我不再把刚才的话换个说法重复。沿着你已经说出的内容，眼下值得先看清的是最具体、最影响你的那一处；不必急着把整个问题一次想完。';
 }
 
-function feedbackFallback(latestUserMessage: string) {
-  if (/共情|理解|接住|听见/.test(latestUserMessage)) {
-    return '这个反馈我收到了。刚才我更像在归纳信息，没有充分接住你的感受。我先不追问，会直接回应你已经说过的处境。';
-  }
-  if (/问诊|看病|医院|不停问|一直问|追问|提问/.test(latestUserMessage)) {
-    return '你说得对，刚才的交流太像连续问诊了。我先停下追问，直接回应你已经说过的内容。';
-  }
-  if (/重复|复述|复读/.test(latestUserMessage)) {
-    return '你说得对，刚才我主要是在换句话重复你的意思，没有带来新的理解。我不再复述，换一种有实际价值的回应。';
-  }
-  return '这个反馈我收到了。刚才的回应没有把对话往前推进，我先不追问，也不再重复总结，换一种方式回应你。';
+function feedbackFallback(latestUserMessage: string, priorIssueContext: string, analysis: ConversationAnalysis) {
+  const acknowledgement = /共情|理解|接住|听见/.test(latestUserMessage)
+    ? '刚才我忙着归纳，却没有先接住你的感受。'
+    : /问诊|看病|医院|不停问|一直问|追问|提问/.test(latestUserMessage)
+      ? '刚才连着提问，让对话变得像在问诊。'
+      : /重复|复述|复读/.test(latestUserMessage)
+        ? '刚才只是重复你的话，没有带来新的理解。'
+        : '刚才的回应没有真正帮你把事情往前推进。';
+  // Only offer a new perspective when the same Issue has a concrete, user-provided scene.
+  // The complaint itself must not be mistaken for evidence about the user's situation.
+  const hasScene = /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重|主管|领导|优先级|汇报|伴侣|对象|亲密关系|婚姻/.test(priorIssueContext);
+  if (!hasScene) return `${acknowledgement}我先停止追问，也不凭空猜测你没说过的事。`;
+  return `${acknowledgement}${continuationFallback(analysis, priorIssueContext)}`;
 }
 
 function challengeFallback(analysis: ConversationAnalysis, options: ReplyContext, contextText: string) {
@@ -569,7 +571,12 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
   }
   if (analysis.primary_response_strategy === 'CONTINUE') return continuationFallback(analysis, userContext);
   if (analysis.user_intent === 'WANTS_ACTION') return practicalHelpFallback(analysis, userContext);
-  if (analysis.help_progress === 'NO_HELP') return feedbackFallback(latestUserMessage);
+  if (analysis.help_progress === 'NO_HELP') {
+    // Handler provides only prior same-Issue user content; do not infer a scene from the complaint.
+    const priorIssueContext = options.issueUserContext
+      || (options.recentUserMessages || []).filter((message) => message.trim() !== latestUserMessage).join('\n');
+    return feedbackFallback(latestUserMessage, priorIssueContext, analysis);
+  }
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
   if (analysis.user_intent === 'WANTS_CLARITY' && analysis.reply_length === 'SHORT' && /焦虑|难受|压力大|低落|紧张/.test(latestUserMessage)) {
     return '听起来这阵子的焦虑一直在缠着你。你愿意先说说，它通常在什么情境下最明显吗？';

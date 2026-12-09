@@ -138,6 +138,30 @@ describe('结构化 AI 输出校验', () => {
     expect(fallbackReply(feedback, { latestUserMessage: '我又聊不动了' })).not.toMatch(/[？?]/);
   });
 
+  it('D11.9：用户投诉问诊或无启发时，降级回复先止问，并在同 Issue 有事实时提供新视角', () => {
+    const previous = '最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const feedback = '你一直问问问，像在医院问诊，没有启发';
+    const analysis = analyzeConversation(feedback, `用户：${previous}`, { userTurnCount: 2 });
+    expect(analysis.help_progress).toBe('NO_HELP');
+    const reply = fallbackReply(analysis, {
+      latestUserMessage: feedback,
+      issueUserContext: `用户：${previous}`,
+      recentUserMessages: [previous, feedback],
+    });
+    expect(reply).toContain('像在问诊');
+    expect(reply).toContain('两层压力');
+    expect(reply).not.toMatch(/[？?]/);
+    expect(reply).not.toMatch(/预约|真人/);
+    expect(reply).not.toContain('我会直接回应');
+
+    // No previous scene: acknowledge the problem, but don't invent motives or circumstances.
+    const noContextText = '你一直重复我的话';
+    const noContext = analyzeConversation(noContextText);
+    const noContextReply = fallbackReply(noContext, { latestUserMessage: noContextText });
+    expect(noContextReply).toContain('不凭空猜测');
+    expect(noContextReply).not.toMatch(/工作|伴侣|任务|[？?]/);
+  });
+
   it('D11.6：模型降级时，“然后呢”也返回新理解，不退回问诊式提问', () => {
     const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
     const analysis = analyzeConversation('然后呢', context, { userTurnCount: 5 });
