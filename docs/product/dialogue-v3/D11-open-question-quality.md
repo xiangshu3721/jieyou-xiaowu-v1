@@ -76,8 +76,8 @@ Issue #59 在 2026-11-29 记录过真实生产体验反馈：
 | 门禁 | 状态 | 说明 |
 |---|---|---|
 | REFERENCE_DESIGN | COMPLETED | 本文列出用例与五维标准 |
-| PROMPT_GUIDANCE | PENDING_CI | 已更新提示规则，待质量门禁 |
-| RULE_HANDLER | PENDING_CI | 新增模型指导契约测试；未改路由规则 |
+| PROMPT_GUIDANCE | PASS | 规则已装载到 `prompts.chat`，并由测试核验 |
+| RULE_HANDLER | PASS | 33 个测试文件 / 472 项通过；含场景锚点、拒问与纠正后旧场景回归 |
 | REAL_MODEL | NOT_TESTED | 按用户要求不调用 DeepSeek |
 | MENTOR_BLIND | NOT_TESTED | 未做导师盲评 |
 | STAGING | NOT_DEPLOYED | 未部署 |
@@ -90,6 +90,9 @@ Issue #59 在 2026-11-29 记录过真实生产体验反馈：
 - `ai/naturalness-rules.md`
 - `docs/product/dialogue-v3/D11-open-question-quality.md`
 
+
+
+- Quality Gate [#48197473370](https://github.com/xiangshu3721/jieyou-xiaowu-v1/actions/runs/48197473370)：**SUCCESS**；33 个测试文件、472 项全部通过；Staging guards、Typecheck、前端、CloudBase、Staging Pages 构建及安全检查全部 PASS。
 
 ## 八、自动化质量门禁说明
 
