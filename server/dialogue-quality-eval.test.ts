@@ -146,8 +146,35 @@ describe('D11.5 对话质量评测包', () => {
       turnsPerVariant: 20,
       expectedRequests: 40,
       modelCalls: 0,
+      stagingRuntimeVerified: false,
     });
     expect(result.stderr).toBe('');
+  });
+
+  it('D11.13 preflight-only 拒绝显式模型、URL 和 Thinking 不一致，不调用模型', () => {
+    const checks = [
+      ['DEEPSEEK_MODEL', 'deepseek-chat', 'BLOCKED_MODEL_MISMATCH'],
+      ['DEEPSEEK_BASE_URL', 'https://wrong.example.invalid', 'BLOCKED_BASE_URL_MISMATCH'],
+      ['DEEPSEEK_THINKING', 'true', 'BLOCKED_THINKING_MISMATCH'],
+    ] as const;
+    for (const [key, value, error] of checks) {
+      const result = spawnSync(process.execPath, [
+        '--import', 'tsx', 'scripts/eval-mature-mentor.ts',
+        '--suite=d11.7', '--preflight-only',
+      ], {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          DEEPSEEK_MODEL: 'deepseek-flash',
+          DEEPSEEK_BASE_URL: 'https://api.deepseek.com',
+          DEEPSEEK_THINKING: 'false',
+          [key]: value,
+        },
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr + result.stdout).toContain(error);
+    }
   });
 
   it('安全、专业边界和真人交接继续复用既有回归覆盖', () => {

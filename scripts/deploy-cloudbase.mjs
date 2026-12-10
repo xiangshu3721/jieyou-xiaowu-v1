@@ -132,6 +132,10 @@ if (isStaging) {
   if (value('DEPLOY_APPOINTMENT_SOURCE_ENVIRONMENT') !== 'staging') throw new Error('staging 必须显式设置 DEPLOY_APPOINTMENT_SOURCE_ENVIRONMENT=staging');
   if (value('DEPLOY_APPOINTMENT_INCLUDE_METADATA') !== 'true') throw new Error('staging 必须显式设置 DEPLOY_APPOINTMENT_INCLUDE_METADATA=true');
   if (runtimeValue('FEISHU_APP_TOKEN') === requiredDeployValue('PRODUCTION_FEISHU_APP_TOKEN')) throw new Error('staging 飞书 Base 不得与 production 相同');
+  // D11.13：仅 Staging 的模型参数对齐 D11.7 评测；Production 的默认配置不动。
+  if (runtimeValue('DEEPSEEK_MODEL') !== 'deepseek-flash') throw new Error('staging DeepSeek 模型必须为 deepseek-flash');
+  if (runtimeValue('DEEPSEEK_BASE_URL') !== 'https://api.deepseek.com') throw new Error('staging DeepSeek URL 与评测合同不一致');
+  if (runtimeValue('DEEPSEEK_THINKING') !== 'false') throw new Error('staging 必须显式设置 STAGING_DEEPSEEK_THINKING=false');
 }
 
 console.log(JSON.stringify({

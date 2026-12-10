@@ -521,6 +521,8 @@ async function runVariant(variant: Variant, root: string, injectedHandler?: Hand
 }
 
 if (preflightOnly) {
+  // CI 也验证显式传入的模型契约；不要求密钥，不调用任何模型或 Staging API。
+  const checked = evaluatorConfig();
   console.log(JSON.stringify({
     status: 'PREFLIGHT_ONLY_NO_MODEL_CALLS',
     suite,
@@ -529,10 +531,11 @@ if (preflightOnly) {
     turnsPerVariant: selectedTurnCount,
     expectedRequests: selectedTurnCount * 2,
     retryPolicy: 'none',
-    model: EVAL_MODEL,
-    baseUrl: EVAL_BASE_URL,
-    thinking: EVAL_THINKING,
-    maxTokens: EVAL_MAX_TOKENS,
+    model: checked.model,
+    baseUrl: checked.baseUrl,
+    thinking: checked.thinking,
+    maxTokens: checked.maxTokens,
+    stagingRuntimeVerified: false,
     modelCalls: 0,
   }, null, 2));
   process.exit(0);
