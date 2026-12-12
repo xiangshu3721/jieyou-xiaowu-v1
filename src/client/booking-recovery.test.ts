@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, isConfirmedAppointmentResponse, submitAppointmentWithRecovery } from './main.js';
+import { readFileSync } from 'node:fs';
+import { ApiError, isConfirmedAppointmentResponse, readAppointmentStatus, submitAppointmentWithRecovery } from './main.js';
+
+const mainSource = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
 
 describe('appointment submission recovery', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -65,5 +68,28 @@ describe('appointment submission recovery', () => {
     expect(submit).toHaveBeenCalledTimes(1);
     expect(query).toHaveBeenCalledTimes(1);
     expect(onSubmitted).not.toHaveBeenCalled();
+  });
+
+  it('状态页提供手动重查，并对同一 requestId 只发送 GET', async () => {
+    const requestId = 'JY-result-recheck-001';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'temporarily unavailable' }), { status: 502 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ requestId, status: 'assigned', recordId: 'rec-003' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(readAppointmentStatus(requestId)).rejects.toBeInstanceOf(ApiError);
+    await expect(readAppointmentStatus(requestId)).resolves.toMatchObject({ status: 'assigned', recordId: 'rec-003' });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe(`/api/appointments/${encodeURIComponent(requestId)}/status`);
+      expect((init as RequestInit | undefined)?.method).toBeUndefined();
+    }
+
+    const resultPage = mainSource.slice(mainSource.indexOf('function ResultPage()'), mainSource.indexOf('\nfunction DevPage()'));
+    expect(resultPage).toContain('重新查询状态');
+    expect(resultPage).toContain('onClick={() => void refreshStatus()}');
+    expect(resultPage).toContain('readAppointmentStatus(requestId)');
+    expect(resultPage).not.toContain("method: 'POST'");
   });
 });
