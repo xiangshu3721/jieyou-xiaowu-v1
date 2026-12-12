@@ -185,6 +185,10 @@ async function handle(request: http.IncomingMessage, response: http.ServerRespon
         ? [{ role: 'user' as const, content: latestText }]
         : issueMessages;
     const contextText = userContextText(analysisMessages.slice(0, -1));
+    // 与 Worker 一致：仅同一 Issue、紧邻当前用户消息的 AI 回复可触发续接。
+    // 用户事实、风险识别仍只使用用户消息上下文。
+    const precedingTurn = analysisMessages.at(-2);
+    const precedingAssistantReply = precedingTurn?.role === 'assistant' ? precedingTurn.content : null;
     const userTurnCount = resolution.awaiting_topic
       ? 0
       : resolution.issue_action === 'CREATE_NEW' || issueContext.status === 'AWAITING_TOPIC'
@@ -192,7 +196,7 @@ async function handle(request: http.IncomingMessage, response: http.ServerRespon
         : Math.max(1, currentUserMessages.length);
     const issueTopicTags = resolution.issue_action === 'CREATE_NEW' ? [] : issueContext.topic_tags;
     const understanding = buildConversationUnderstanding(analysisMessages, issueTopicTags);
-    const rawBaseline = analyzeConversation(latestText, contextText, { issueId: resolution.current_issue_id, issueStatus: resolution.awaiting_topic ? 'AWAITING_TOPIC' : resolution.issue_action === 'CREATE_NEW' || issueContext.status === 'AWAITING_TOPIC' ? 'ACTIVE' : issueContext.status, userTurnCount, handoffOffered: resolution.issue_action === 'CREATE_NEW' ? false : issueContext.handoff_state === 'DECLINED' ? false : issueContext.handoff_offered, previousTopics: issueContext.topic_tags, issueTopicTags, newIssueDetected: resolution.new_issue_detected, newIssueConfidence: resolution.new_issue_confidence, controlIntent: resolution.control_intent, understanding });
+    const rawBaseline = analyzeConversation(latestText, contextText, { issueId: resolution.current_issue_id, issueStatus: resolution.awaiting_topic ? 'AWAITING_TOPIC' : resolution.issue_action === 'CREATE_NEW' || issueContext.status === 'AWAITING_TOPIC' ? 'ACTIVE' : issueContext.status, userTurnCount, handoffOffered: resolution.issue_action === 'CREATE_NEW' ? false : issueContext.handoff_state === 'DECLINED' ? false : issueContext.handoff_offered, previousTopics: issueContext.topic_tags, issueTopicTags, newIssueDetected: resolution.new_issue_detected, newIssueConfidence: resolution.new_issue_confidence, controlIntent: resolution.control_intent, understanding, precedingAssistantReply });
     let baseline = resolution.awaiting_topic ? resetForAwaitingTopic(rawBaseline, resolution.previous_issue_id) : annotateAnalysis(rawBaseline, resolution);
     if (resolution.control_intent === 'DECLINE_HANDOFF' || (resolution.issue_action === 'CONTINUE_CURRENT' && issueContext.handoff_state === 'DECLINED' && resolution.control_intent !== 'ACCEPT_HANDOFF')) baseline = applyDeclinedHandoff(baseline);
     if (baseline.safety_status === 'URGENT') {
@@ -217,11 +221,16 @@ async function handle(request: http.IncomingMessage, response: http.ServerRespon
           if (relevant) watchGuidance = `\n用户曾选择本周一起留意“${watch.title}”。只有在当前内容确实相关时，才自然地轻轻带到这个观察方向，不要提“观察项”或后台记忆，也不要强行引导。`;
         }
       }
-      const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(modelGuidanceFor(baseline))}${watchGuidance}`;
+      const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(modelGuidanceFor(baseline, latestText))}${watchGuidance}`;
       const raw = await callDeepSeek([{ role: 'system', content: prompts.chat + serverGuidance }, ...analysisMessages.map(({ role, content }) => ({ role, content }))]);
       const parsed = parseAssistantOutput(raw);
       const analysis = mergeAnalysis(baseline, parsed);
-      const replyContext = { latestUserMessage: latestText, issueUserContext: contextText };
+      const replyContext = {
+        latestUserMessage: latestText,
+        issueUserContext: contextText,
+        recentUserMessages: analysisMessages.filter((message) => message.role === 'user').slice(-2).map((message) => message.content),
+        recentAssistantReplies: analysisMessages.filter((message) => message.role === 'assistant').slice(-2).map((message) => message.content),
+      };
       const reply = analysis.safety_status !== 'NO_SIGNAL_DETECTED' ? fallbackReply(analysis, replyContext) : normalizeUserReply(parsed?.reply || naturalReply(raw) || fallbackReply(analysis, replyContext), analysis, replyContext);
       return send(response, 200, { reply, reply_parts: replyPartsForDisplay(reply, analysis), analysis, promptVersion: config.promptVersion, model: config.deepseek.model });
     } catch (error) {

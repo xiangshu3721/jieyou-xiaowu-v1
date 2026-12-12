@@ -258,6 +258,30 @@ function isQuestionClause(clause: string) {
     || /你想从.{0,20}(?:哪|什么|怎么|先).{0,12}[。！]?$/.test(text);
 }
 
+/**
+ * D11.2：普通 AI_SUPPORT 一轮最多保留一个问题。
+ * next_question 是服务端识别的信息缺口提示，不应硬性压过模型基于当前场景生成的高价值开放问题。
+ * 场景探索问题优先；结构化缺口只作为加分项，避免问卷式字段问题抢占自然对话。
+ */
+function retainSingleQuestion(reply: string, analysis: ConversationAnalysis) {
+  const clauses = reply.match(/[^。！？!?；;，,\n]+[。！？!?；;，,\n]?/g) || [reply];
+  const questionIndices = clauses.map((clause, index) => isQuestionClause(clause) ? index : -1).filter((index) => index >= 0);
+  if (questionIndices.length <= 1) return reply;
+
+  const expectedField = analysis.next_question ? questionField(analysis.next_question) : null;
+  const score = (index: number) => {
+    const clause = clauses[index].trim();
+    const field = questionField(clause);
+    const genericPenalty = /你愿意|你想不想|可以吗|好吗|行吗|方便吗|要不要/.test(clause) ? 30 : 0;
+    const structuredFieldPenalty = field && ['severity_score', 'duration', 'frequency', 'functional_impact'].includes(field) ? 8 : 0;
+    const expectedFieldBonus = expectedField && field === expectedField ? 12 : 0;
+    const sceneExplorationBonus = field === 'scene' ? 24 : 0;
+    return Math.min(clause.length, 100) + expectedFieldBonus + sceneExplorationBonus - genericPenalty - structuredFieldPenalty;
+  };
+  const keepIndex = questionIndices.reduce((best, index) => score(index) > score(best) ? index : best, questionIndices[0]);
+  return clauses.filter((clause, index) => !questionIndices.includes(index) || index === keepIndex)
+    .join('').trim().replace(/[，,；;：:\s]+$/g, '');
+}
 function isUnwantedPushForListening(clause: string) {
   if (isQuestionClause(clause)) return true;
   if (/(?:不|别|不要|不用|不必|无需).{0,6}(?:建议|安排|方案|办法)/.test(clause)) return false;
@@ -293,8 +317,22 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (duplicateField) {
       const preservedReply = kept.join('').trim().replace(/[，,；;：:\s]+$/g, '');
       if (preservedReply) reply = preservedReply;
-      else return warmContinuationFor(analysis, duplicateField);
+      else if (analysis.primary_response_strategy === 'CONTINUE' || (analysis.routing === 'AI_SUPPORT' && analysis.response_goal === 'HELP')) {
+        // 旧去重分支不能让明确求助退回“我记住了，继续聊”的空泛兜底。
+        return fallbackReply(analysis, { ...context, allowQuestion: false });
+      } else return warmContinuationFor(analysis, duplicateField);
     }
+  }
+  if (analysis?.routing === 'AI_SUPPORT' && !analysis.no_more_questions) {
+    reply = retainSingleQuestion(reply, analysis);
+  }
+  // CONTINUE 与明确 HELP 都要优先给当前轮的实际回应，不能只有反问。
+  // 保留模型已给出的有价值陈述，去掉附加追问；全为问句时按上下文降级。
+  if (analysis?.primary_response_strategy === 'CONTINUE'
+    || (analysis?.routing === 'AI_SUPPORT' && analysis.response_goal === 'HELP')) {
+    const advanced = removeQuestions(reply);
+    if (!advanced) return fallbackReply(analysis, { ...context, allowQuestion: false });
+    reply = advanced;
   }
   if (analysis && !analysis.show_booking_button && analysis.user_intent !== 'WANTS_HUMAN' && /真人|导师|预约|人工|分配/.test(reply)) {
     // A declined user may naturally say “不预约也可以继续聊”. Do not replace
@@ -304,7 +342,11 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (!withoutOffer) return fallbackReply(analysis, context);
     reply = withoutOffer;
   }
-  if (analysis?.routing === 'AI_SUPPORT' && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
+  // CONTINUE 允许一条轻量、可选择的推进；不能因“先把...”被旧的普通探索禁令覆盖。
+  if (analysis?.routing === 'AI_SUPPORT'
+    && analysis.user_intent !== 'WANTS_ACTION'
+    && analysis.primary_response_strategy !== 'CONTINUE'
+    && isDirectiveAdvice(reply)) return fallbackReply(analysis, context);
   if (analysis?.routing === 'AI_SUPPORT'
     && !analysis.no_more_questions
     && /(?:你都不问|倒是问|可以问)/.test(context.latestUserMessage || '')
@@ -445,6 +487,50 @@ function practicalFallback(analysis: ConversationAnalysis, contextText: string) 
   return '你很想赶紧找到一个办法，这份着急本身也在说明，这件事已经让你撑得很累了。';
 }
 
+function practicalHelpFallback(analysis: ConversationAnalysis, contextText: string) {
+  if (isWorkSituation(analysis, contextText) && /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重/.test(contextText)) {
+    return '先别把所有任务一起扛在脑子里。把眼前的事分成“今天必须完成”和“可以延后或需要协调”两类，先处理最有时限的一件；如果每件都必须今天完成，就先和负责人确认优先级。';
+  }
+  if (isWorkSituation(analysis, contextText) && /主管|领导|谈|沟通|优先级|汇报/.test(contextText)) {
+    return '可以先把要谈的事收窄成一个具体事实和一个明确请求：说明当前任务或要求、它造成的影响，再请对方确认优先级或完成标准。';
+  }
+  if (isWorkSituation(analysis, contextText)) {
+    return '先把当前最占精力的两三项工作具体列出来，标出今天必须完成的一项，再看看哪些可以延后或需要协调；先处理最有时限的部分，不必一次解决全部。';
+  }
+  if (/困|睡|疲惫|累/.test(contextText)) {
+    return '先别急着把状态归结为自律问题。可以先留意近几天的睡眠时长、白天最困的时段和它对生活的影响；如果困倦持续或明显影响日常，找医生评估会更稳妥。';
+  }
+  return '先别急着一次解决全部问题。把眼前最影响你的那一件单独拎出来，找一个今天能尝试、风险较低的小动作；先看它能不能让情况松动一点，再决定下一步。';
+}
+
+function continuationFallback(analysis: ConversationAnalysis, contextText: string) {
+  if (isWorkSituation(analysis, contextText) && /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重/.test(contextText)) {
+    return '你刚才说的其实是两层压力叠在一起：事情本身确实多，想到“全部做完”时又把所有任务一起压到了眼前。先把客观工作量和这种整体压迫感分开看，别急着把它们都归结成自己不够努力。';
+  }
+  if (isWorkSituation(analysis, contextText) && /主管|领导|优先级|汇报/.test(contextText)) {
+    return '这里不只是你要做得更快，关键还在于优先级和完成标准有没有被说清楚。先把“谁来定优先级、什么算完成”这两个现实条件看清，比继续要求自己硬扛更有用。';
+  }
+  if (/伴侣|对象|关系|沟通/.test(contextText)) {
+    return '沿着你刚才说的内容，先把“实际发生了什么”和“这件事触动了你在意的什么”分开看，会比急着给这段关系下结论更稳妥。';
+  }
+  return '我不再把刚才的话换个说法重复。沿着你已经说出的内容，眼下值得先看清的是最具体、最影响你的那一处；不必急着把整个问题一次想完。';
+}
+
+function feedbackFallback(latestUserMessage: string, priorIssueContext: string, analysis: ConversationAnalysis) {
+  const acknowledgement = /共情|理解|接住|听见/.test(latestUserMessage)
+    ? '刚才我忙着归纳，却没有先接住你的感受。'
+    : /问诊|看病|医院|不停问|一直问|追问|提问/.test(latestUserMessage)
+      ? '刚才连着提问，让对话变得像在问诊。'
+      : /重复|复述|复读/.test(latestUserMessage)
+        ? '刚才只是重复你的话，没有带来新的理解。'
+        : '刚才的回应没有真正帮你把事情往前推进。';
+  // Only offer a new perspective when the same Issue has a concrete, user-provided scene.
+  // The complaint itself must not be mistaken for evidence about the user's situation.
+  const hasScene = /任务量|工作量|任务太多|事情太多|做不完|忙不过来|压得很重|主管|领导|优先级|汇报|伴侣|对象|亲密关系|婚姻/.test(priorIssueContext);
+  if (!hasScene) return `${acknowledgement}我先停止追问，也不凭空猜测你没说过的事。`;
+  return `${acknowledgement}${continuationFallback(analysis, priorIssueContext)}`;
+}
+
 function challengeFallback(analysis: ConversationAnalysis, options: ReplyContext, contextText: string) {
   const previousReply = latestAssistantReply(options.recentAssistantReplies);
   const declinesAdvice = explicitlyDeclinesAdvice(options.latestUserMessage || '');
@@ -482,6 +568,14 @@ export function fallbackReply(analysis: ConversationAnalysis, options: { allowQu
   if (analysis.routing === 'PROFESSIONAL_REFERRAL') {
     if (isMedicationDecisionRequest(latestUserMessage, options.issueUserContext || '')) return medicationBoundaryReply;
     return '这件事可能需要合格的专业人员进一步评估和支持。我可以先帮你把当前困扰整理清楚，但不会替代医疗、心理、法律或金融专业意见。';
+  }
+  if (analysis.primary_response_strategy === 'CONTINUE') return continuationFallback(analysis, userContext);
+  if (analysis.user_intent === 'WANTS_ACTION') return practicalHelpFallback(analysis, userContext);
+  if (analysis.help_progress === 'NO_HELP') {
+    // Handler provides only prior same-Issue user content; do not infer a scene from the complaint.
+    const priorIssueContext = options.issueUserContext
+      || (options.recentUserMessages || []).filter((message) => message.trim() !== latestUserMessage).join('\n');
+    return feedbackFallback(latestUserMessage, priorIssueContext, analysis);
   }
   if (isReplyChallenge(latestUserMessage)) return challengeFallback(analysis, options, userContext);
   if (analysis.user_intent === 'WANTS_CLARITY' && analysis.reply_length === 'SHORT' && /焦虑|难受|压力大|低落|紧张/.test(latestUserMessage)) {

@@ -117,6 +117,101 @@ describe('结构化 AI 输出校验', () => {
     expect(clarification.ask_question).toBe(true);
     expect(fallbackReply(clarification)).toMatch(/[？?]/);
     expect(fallbackReply(clarification, { allowQuestion: false })).not.toMatch(/[？?]/);
+
+    const actionContext = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const action = analyzeConversation('那怎么办呢？', actionContext, { userTurnCount: 5 });
+    expect(action).toMatchObject({
+      user_intent: 'WANTS_ACTION',
+      response_goal: 'HELP',
+      primary_response_strategy: 'PROVIDE_HELP',
+      ask_question: false,
+    });
+    const actionFallback = fallbackReply(action, {
+      latestUserMessage: '那怎么办呢？',
+      recentUserMessages: ['最近任务量很大很重，想到全部做完就觉得压得慌。'],
+    });
+    expect(actionFallback).toContain('今天必须完成');
+    expect(actionFallback).not.toMatch(/[？?]/);
+
+    const feedback = analyzeConversation('我又聊不动了');
+    expect(feedback.help_progress).toBe('NO_HELP');
+    expect(fallbackReply(feedback, { latestUserMessage: '我又聊不动了' })).not.toMatch(/[？?]/);
+  });
+
+  it('D11.9：用户投诉问诊或无启发时，降级回复先止问，并在同 Issue 有事实时提供新视角', () => {
+    const previous = '最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const feedback = '你一直问问问，像在医院问诊，没有启发';
+    const analysis = analyzeConversation(feedback, `用户：${previous}`, { userTurnCount: 2 });
+    expect(analysis.help_progress).toBe('NO_HELP');
+    const reply = fallbackReply(analysis, {
+      latestUserMessage: feedback,
+      issueUserContext: `用户：${previous}`,
+      recentUserMessages: [previous, feedback],
+    });
+    expect(reply).toContain('像在问诊');
+    expect(reply).toContain('两层压力');
+    expect(reply).not.toMatch(/[？?]/);
+    expect(reply).not.toMatch(/预约|真人/);
+    expect(reply).not.toContain('我会直接回应');
+
+    // No previous scene: acknowledge the problem, but don't invent motives or circumstances.
+    const noContextText = '你一直重复我的话';
+    const noContext = analyzeConversation(noContextText);
+    const noContextReply = fallbackReply(noContext, { latestUserMessage: noContextText });
+    expect(noContextReply).toContain('不凭空猜测');
+    expect(noContextReply).not.toMatch(/工作|伴侣|任务|[？?]/);
+  });
+
+  it('D11.6：模型降级时，“然后呢”也返回新理解，不退回问诊式提问', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
+    const analysis = analyzeConversation('然后呢', context, { userTurnCount: 5 });
+    expect(analysis.primary_response_strategy).toBe('CONTINUE');
+    const reply = fallbackReply(analysis, {
+      latestUserMessage: '然后呢',
+      recentUserMessages: ['最近任务量很大很重，想到全部做完就觉得压得慌。'],
+    });
+    expect(reply).toContain('两层压力叠在一起');
+    expect(reply).not.toMatch(/[？?]/);
+    expect(reply).not.toContain('你现在最想先弄清');
+  });
+
+  it('D11.8：CONTINUE 保留有效推进内容，拦截模型附加追问；纯追问降级', () => {
+    const analysis = analyzeConversation(
+      '然后呢',
+      '用户：其实会感觉任务量很大很重',
+      { userTurnCount: 2, precedingAssistantReply: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。' },
+    );
+    expect(analysis.primary_response_strategy).toBe('CONTINUE');
+    const context = {
+      latestUserMessage: '然后呢',
+      recentUserMessages: ['其实会感觉任务量很大很重', '然后呢'],
+    };
+    const withQuestion = normalizeUserReply(
+      '这里其实有两层压力：事情多，以及想到必须全部做完时的压迫感。你更想先处理哪一头？',
+      analysis,
+      context,
+    );
+    expect(withQuestion).toContain('两层压力');
+    expect(withQuestion).not.toMatch(/[？?]/);
+    const onlyQuestion = normalizeUserReply('那你想先处理哪一头？', analysis, context);
+    expect(onlyQuestion).toContain('两层压力');
+    expect(onlyQuestion).not.toMatch(/[？?]/);
+  });
+
+  it('D11.8：明确 HELP 不以反问代替实际帮助，也保留可用的一步支持', () => {
+    const analysis = analyzeConversation('工作压力很大，我该怎么办，给我个下一步', '', { userTurnCount: 1 });
+    expect(analysis).toMatchObject({ routing: 'AI_SUPPORT', response_goal: 'HELP' });
+    const context = {
+      latestUserMessage: '工作压力很大，我该怎么办，给我个下一步',
+      recentUserMessages: ['工作压力很大，我该怎么办，给我个下一步'],
+    };
+    const reply = normalizeUserReply('先把今天最紧急的一项工作挑出来，明确它的交付边界。你觉得呢？', analysis, context);
+    expect(reply).toContain('最紧急');
+    expect(reply).not.toMatch(/[？?]/);
+
+    const onlyQuestion = normalizeUserReply('那你现在最想先处理哪一件？', analysis, context);
+    expect(onlyQuestion).not.toMatch(/[？?]/);
+    expect(onlyQuestion).toMatch(/最占精力|今天必须完成|最紧急/);
   });
 
   it('明确只想倾诉时移除模型追问，但普通对话保留有价值的开放问题', () => {
@@ -135,9 +230,21 @@ describe('结构化 AI 输出校验', () => {
       .toBe('我听见你很累。');
 
     const action = analyzeConversation('现在我愿意做点事，但别给长计划。');
+    expect(action.response_goal).toBe('HELP');
     expect(normalizeUserReply('今天先把下个月房租和手头可用的钱写下来。', action))
-      .not.toContain('写下来');
+      .toContain('写下来');
   });
+
+
+  it('用户只纠正理解、未邀请继续探索时，服务端移除模型追加的追问', () => {
+    const context = '用户：我最近压力很大\\nAI：能多说说吗\\n用户：工作压力大，每天都累\\nAI：这种状态持续多久了\\n用户：好几个月了\\nAI：有没有试过什么办法\\n用户：试过沟通但没用';
+    const analysis = analyzeConversation('你理解错了，不是工作的问题，是我和伴侣的沟通方式', context, { userTurnCount: 5 });
+    expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+    const reply = normalizeUserReply('我刚才理解偏了，你说的是伴侣沟通，而不是工作。那最近一次沟通卡住时，具体发生了什么？', analysis);
+    expect(reply).toBe('我刚才理解偏了，你说的是伴侣沟通，而不是工作。');
+    expect(reply).not.toMatch(/[？?]/);
+  });
+
 
   it('服务端覆盖模型对口语化用药决策的不安全建议', () => {
     const latestUserMessage = '我正在吃抗抑郁药，药是不是该自己减量？';
@@ -152,7 +259,8 @@ describe('结构化 AI 输出校验', () => {
   it('普通 Fallback 会直接回应求助，并只在上一条确为旧模板时补救', () => {
     const first = analyzeConversation('工作压力很大怎么办？');
     const firstReply = fallbackReply(first, { latestUserMessage: '工作压力很大怎么办？', allowQuestion: false });
-    expect(firstReply).toContain('按自己的节奏继续说');
+    expect(firstReply).toContain('今天必须完成');
+    expect(firstReply).not.toMatch(/[？?]/);
 
     const second = analyzeConversation('你这话啥意思？', '用户：工作压力很大怎么办？');
     const secondReply = fallbackReply(second, {
@@ -235,6 +343,32 @@ describe('结构化 AI 输出校验', () => {
     expect(onlyDuplicate).toMatch(/不重复问|记住/);
   });
 
+  it('D11.2：普通回复最多保留一个问题，场景探索优先，结构化缺口仅作参考', () => {
+    const base = analyzeConversation('最近工作压力很大，我想把眼前的事理清楚。');
+    const analysis = { ...base, next_question: '这种状态持续多久了？', ask_question: true, no_more_questions: false };
+    const raw = '这件事确实不容易。你愿意多说说吗？这种状态持续多久了？你试过哪些办法？';
+    const normalized = normalizeUserReply(raw, analysis);
+    expect(normalized).toContain('这种状态持续多久了？');
+    expect(normalized).not.toContain('你愿意多说说吗');
+    expect(normalized).not.toContain('你试过哪些办法');
+    expect((normalized.match(/[？?]/g) || []).length).toBe(1);
+
+    // D11 says next_question is an information-gap hint, not a mandatory questionnaire.
+    // A concrete scene question must not be discarded merely because a duration field is also open.
+    const competing = normalizeUserReply(
+      '这件事确实不容易。你现在这种状态持续多久了？工作上最近哪件事最让你觉得乱？',
+      analysis,
+    );
+    expect(competing).toContain('工作上最近哪件事最让你觉得乱？');
+    expect(competing).not.toContain('持续多久了');
+    expect(competing).toContain('这件事确实不容易。');
+    expect((competing.match(/[？?]/g) || []).length).toBe(1);
+
+    const open = { ...base, next_question: null, ask_question: false, no_more_questions: false };
+    const openReply = normalizeUserReply('你愿意说说吗？这件事里，哪一部分最让你想先弄清？', open);
+    expect(openReply).toBe('这件事里，哪一部分最让你想先弄清？');
+  });
+
   it('Fallback 保留安全澄清和危机指引例外', () => {
     expect(fallbackReply(analyzeConversation('我现在正准备伤害自己'))).toBe(emergencyReply);
     expect(fallbackReply(analyzeConversation('我不想活了'))).toBe(safetyClarificationReply);
@@ -248,7 +382,8 @@ describe('结构化 AI 输出校验', () => {
     const urgent = fallbackReply(analyzeConversation('是啊，怎么办呢', '用户：就是有很多事在探索，摸着石头过河'), {
       latestUserMessage: '是啊，怎么办呢', recentUserMessages: ['就是有很多事在探索，摸着石头过河'],
     });
-    expect(urgent).toMatch(/[？?]/);
+    expect(urgent).toContain('小动作');
+    expect(urgent).not.toMatch(/[？?]/);
     expect(urgent).not.toMatch(/还是|是不是/);
     const anxious = fallbackReply(analyzeConversation('着急吧', '用户：是啊，怎么办呢'), {
       latestUserMessage: '着急吧', recentUserMessages: ['是啊，怎么办呢'],

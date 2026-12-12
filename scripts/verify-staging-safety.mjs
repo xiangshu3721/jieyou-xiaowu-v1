@@ -21,6 +21,9 @@ const requiredExampleLines = [
   'DEPLOY_GROWTH_TABLE_PREFIX=stg_jieyou_v19_growth_',
   'DEPLOY_APPOINTMENT_SOURCE_ENVIRONMENT=staging',
   'DEPLOY_APPOINTMENT_INCLUDE_METADATA=true',
+  'STAGING_DEEPSEEK_MODEL=deepseek-flash',
+  'STAGING_DEEPSEEK_BASE_URL=https://api.deepseek.com',
+  'STAGING_DEEPSEEK_THINKING=false',
 ];
 
 const requiredGuards = [
@@ -33,6 +36,9 @@ const requiredGuards = [
   "value('DEPLOY_ENABLE_GROWTH') !== 'false'",
   "runtimeValue('FEISHU_APP_TOKEN') === requiredDeployValue('PRODUCTION_FEISHU_APP_TOKEN')",
   "VITE_INCLUDE_CNAME: isStaging ? 'false' : 'true'",
+  "runtimeValue('DEEPSEEK_MODEL') !== 'deepseek-flash'",
+  "runtimeValue('DEEPSEEK_BASE_URL') !== 'https://api.deepseek.com'",
+  "runtimeValue('DEEPSEEK_THINKING') !== 'false'",
 ];
 
 const missingExample = requiredExampleLines.filter((line) => !example.includes(line));

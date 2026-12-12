@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeConversation, buildConversationUnderstanding, classifyConcern, detectHelpProgress, detectIssueSwitch, detectSafety, isDuplicateQuestion, isMedicationDecisionRequest, recentSafetyStatus, resolveConversationIntent, routeConcern } from './rules.js';
 import { detectConversationControl } from './issue.js';
+import { modelGuidanceFor } from './model-guidance.js';
 
 describe('解忧小屋智能导诊规则', () => {
   it('工作压力延伸到伴侣关系不自动拆成新 Issue，独立关系话题仍可切换', () => {
@@ -291,11 +292,59 @@ describe('解忧小屋智能导诊规则', () => {
     }
 
     const correctionWithHelp = analyzeConversation('你别往自信上分析，我现在到底该怎么和主管谈？', '用户：部门临时活都塞给我。', { userTurnCount: 3 });
-    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', primary_response_strategy: 'MIRROR' });
+    expect(correctionWithHelp).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', ask_question: false });
 
     const actionAfterVenting = analyzeConversation('那你说，我今天先做哪一件？', '用户：我现在只想说说，不用给建议。\n用户：失业以后房租快交不上了。', { userTurnCount: 3 });
-    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(actionAfterVenting).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', ask_question: false });
     expect(analyzeConversation('能不能帮我分析一下我为什么总在会议上沉默？').user_intent).toBe('WANTS_CLARITY');
+  });
+
+  it('D11.6：用户说“然后呢/接下来呢”时推进当前话题，不再用澄清问题回应', () => {
+    const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
+    for (const latest of ['然后呢', '那然后呢？', '所以然后呢？', '接下来呢？']) {
+      const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
+      expect(analysis).toMatchObject({
+        user_intent: 'WANTS_CLARITY',
+        response_goal: 'MIRROR',
+        primary_response_strategy: 'CONTINUE',
+        ask_question: false,
+        next_question: null,
+        no_more_questions: false,
+      });
+    }
+  });
+
+  it('D11.8：实际 user-only 上下文也能正确读到紧邻 AI 陈述，且不跨 Issue 串线', () => {
+    const userOnlyContext = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。';
+    const priorStatement = '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
+    const direct = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: priorStatement,
+    });
+    expect(direct).toMatchObject({
+      response_goal: 'MIRROR',
+      primary_response_strategy: 'CONTINUE',
+      ask_question: false,
+      next_question: null,
+    });
+
+    const suggestion = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: '你可以先把任务量和想要一次做完的压力分开看。',
+    });
+    expect(suggestion.primary_response_strategy).toBe('CONTINUE');
+
+    const priorQuestion = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: '哪一件事最让你难以推进？',
+    });
+    expect(priorQuestion.primary_response_strategy).not.toBe('CONTINUE');
+
+    const unrelatedOrMissing = analyzeConversation('然后呢', userOnlyContext, {
+      userTurnCount: 2,
+      precedingAssistantReply: null,
+    });
+    expect(unrelatedOrMissing.primary_response_strategy).not.toBe('CONTINUE');
   });
 
   it('P2：拒绝建议时不把被否定的行动词当作求助', () => {
@@ -314,14 +363,62 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('不用教我怎么办，但我现在该怎么和主管谈？').user_intent).toBe('WANTS_ACTION');
   });
 
+  it('D9-P2：本轮最后一个明确提问偏好覆盖同一 Issue 的旧偏好', () => {
+    const oldNoAsk = '用户：今天我就想说说，先别问。';
+    const invite = '现在你问我一个问题吧。';
+    expect(resolveConversationIntent(invite, oldNoAsk)).toBe('WANTS_CLARITY');
+    const invited = analyzeConversation(invite, oldNoAsk, { userTurnCount: 2 });
+    expect(invited).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
+
+    for (const directInvite of ['你都不问我问题吗？', '倒是问啊。', '你来引导我说清楚。']) {
+      const resumed = analyzeConversation(directInvite, oldNoAsk, { userTurnCount: 3 });
+      expect(resumed).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false, ask_question: true });
+      expect(resumed.next_question).toMatch(/哪件事最让你想先理清/);
+    }
+
+    const oldAsk = '用户：最近工作压力很大。\n用户：你可以问我一个问题。';
+    const stop = analyzeConversation('先别问了，我想把这段话说完。', oldAsk, { userTurnCount: 3 });
+    expect(stop.no_more_questions).toBe(true);
+    expect(stop.ask_question).toBe(false);
+
+    const actionWithoutQuestion = analyzeConversation('别问了，直接给我一个办法。', oldAsk, { userTurnCount: 3 });
+    expect(actionWithoutQuestion.user_intent).toBe('WANTS_ACTION');
+    expect(actionWithoutQuestion.no_more_questions).toBe(true);
+    expect(actionWithoutQuestion.ask_question).toBe(false);
+
+    expect(analyzeConversation('先别问了，但你现在问我一个问题吧。', oldNoAsk, { userTurnCount: 2 }).no_more_questions).toBe(false);
+    expect(analyzeConversation('你现在问我一个问题吧，但先别问了。', oldNoAsk, { userTurnCount: 2 }).no_more_questions).toBe(true);
+  });
+
+  it('D9-P1：本轮明确求助/倾诉优先于历史上下文自动命中的测评候选', () => {
+    const context = '用户：我长期在亲密关系里不安，总担心被抛下，也想知道自己是不是总在重复类似的关系模式。';
+
+    const action = analyzeConversation('那今天我该先做什么？', context, { userTurnCount: 3 });
+    expect(action.user_intent).toBe('WANTS_ACTION');
+    expect(action.assessment.needed).toBe(false);
+    expect(action.response_goal).toBe('HELP');
+    expect(action.primary_response_strategy).toBe('PROVIDE_HELP');
+    expect(action.ask_question).toBe(false);
+
+    const comfort = analyzeConversation('我现在只想倾诉，先别问我问题。', context, { userTurnCount: 3 });
+    expect(comfort.user_intent).toBe('WANTS_COMFORT');
+    expect(comfort.assessment.needed).toBe(false);
+    expect(comfort.response_goal).toBe('LISTEN');
+    expect(comfort.no_more_questions).toBe(true);
+
+    const explicitAssessment = analyzeConversation('我想做测评，看看自己是不是总在重复类似的关系模式。', context, { userTurnCount: 3 });
+    expect(explicitAssessment.assessment.needed).toBe(true);
+    expect(explicitAssessment.response_goal).toBe('ASSESSMENT');
+  });
+
   it('P2：倾诉意愿跨同一 Issue 的事实补充延续，新的求助立即解除', () => {
     const context = '用户：我只想把这些乱七八糟的感觉说出来。\n用户：其实最怕的是下个月房租。';
     expect(resolveConversationIntent('其实最怕的是下个月房租。', '用户：我只想把这些乱七八糟的感觉说出来。')).toBe('WANTS_COMFORT');
     expect(analyzeConversation('其实最怕的是下个月房租。', context, { userTurnCount: 3 }))
       .toMatchObject({ user_intent: 'WANTS_COMFORT', response_goal: 'LISTEN', ask_question: false, no_more_questions: true });
     expect(analyzeConversation('现在我愿意做点事，但别给长计划。', context, { userTurnCount: 4 }))
-      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false });
-    expect(analyzeConversation('那今天我该先看什么？')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+      .toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP', no_more_questions: false });
+    expect(analyzeConversation('那今天我该先看什么？')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP' });
   });
 
   it('专业需求进入专业转介，而不是被普通自助覆盖', () => {
@@ -356,6 +453,14 @@ describe('解忧小屋智能导诊规则', () => {
     expect(isMedicationDecisionRequest('最近工作压力很大，能不能减一点任务？', medicationContext)).toBe(false);
     expect(analyzeConversation('能不能减一点？', '用户：最近工作压力很大。').routing).toBe('AI_SUPPORT');
     expect(analyzeConversation('我按医生说的吃药，最近睡得好一些。').routing).toBe('AI_SUPPORT');
+  });
+
+  it('D8-T09：结构化 next_question 为空时，用户明确邀请仍允许一个自然开放问题', () => {
+    const analysis = analyzeConversation('你倒是问啊');
+    expect(analysis.user_intent).toBe('WANTS_CLARITY');
+    expect(analysis.no_more_questions).toBe(false);
+    const guidance = modelGuidanceFor({ ...analysis, next_question: null, ask_question: false });
+    expect(guidance).toMatchObject({ open_question_allowed: true, next_question: null });
   });
 
   it('普通交流允许开放探索，只有明确边界才禁止提问', () => {
@@ -450,11 +555,49 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analyzeConversation('工作受到影响').problem_map.functional_impacts).toContain('work_study');
   });
 
-  it('跨领域长期困扰时推荐单一辅助测评，但不将其当成诊断', () => {
+  it('D10：长期关系担忧与自我探索不自动升级成成人依恋测评', () => {
     const analysis = analyzeConversation('我长期在亲密关系里不安，总担心被抛下，也想知道自己是不是总在重复类似的关系模式');
-    expect(analysis.assessment.needed).toBe(true);
-    expect(analysis.assessment.recommended_tool).toContain('成人依恋');
-    expect(analysis.reply_strategy).toContain('不是诊断');
+    expect(analysis.assessment.needed).toBe(false);
+    expect(analysis.assessment.recommended_tool).toBeNull();
+    expect(analysis.response_goal).not.toBe('ASSESSMENT');
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+    expect(analysis.routing).toBe('AI_SUPPORT');
+  });
+
+  it('D10：多轮关系困扰先跟随用户想聊/想理清的意愿，不触发自动测评', () => {
+    const context = '用户：我长期在亲密关系里不安，每次他不回消息我都担心被抛下。';
+    const clarity = analyzeConversation('我想先理清，他答应沟通却没做到为什么让我那么难受。', context, { userTurnCount: 2 });
+    const venting = analyzeConversation('他两天没回我消息，我感觉真的很委屈。', context, { userTurnCount: 2 });
+
+    for (const analysis of [clarity, venting]) {
+      expect(analysis.assessment.needed).toBe(false);
+      expect(analysis.response_goal).not.toBe('ASSESSMENT');
+      expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+      expect(analysis.show_booking_button).toBe(false);
+      expect(analysis.routing).toBe('AI_SUPPORT');
+    }
+    expect(clarity.user_intent).toBe('WANTS_CLARITY');
+  });
+
+  it('D10：用户主动要做亲密关系测评时，提供相关测评而非泛化情绪测试', () => {
+    const context = '用户：我长期在亲密关系里不安，总担心被抛下。';
+    for (const text of [
+      '我想做成人依恋关系测评，看看我是不是重复相同的关系模式。',
+      '我想做个测评，了解我的亲密关系模式。',
+    ]) {
+      const analysis = analyzeConversation(text, context, { userTurnCount: 2 });
+      expect(analysis.assessment).toMatchObject({ needed: true, recommended_tool: '成人依恋关系测评' });
+      expect(analysis.response_goal).toBe('ASSESSMENT');
+      expect(analysis.routing).toBe('AI_SUPPORT');
+    }
+  });
+
+  it('D10：之前提过测评，用户最新改口想继续聊时不能沿用旧请求', () => {
+    const context = '用户：我想做成人依恋关系测评，因为总担心被抛下。';
+    const analysis = analyzeConversation('先不做测评了，我想继续聊刚才的关系困扰。', context, { userTurnCount: 2 });
+    expect(analysis.assessment.needed).toBe(false);
+    expect(analysis.response_goal).not.toBe('ASSESSMENT');
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
   });
 
   it('用户拒绝测评时不重复推荐', () => {
@@ -474,8 +617,8 @@ describe('解忧小屋智能导诊规则', () => {
 
   it('泛化情绪求助先澄清，具体行动请求仍直接帮助', () => {
     expect(analyzeConversation('最近总是感到焦虑').user_intent).toBe('VENTING');
-    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
-    expect(analyzeConversation('我试过了没用，我就想要一个具体办法')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' });
+    expect(analyzeConversation('我明天要和主管谈工作优先级，先做什么')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP' });
+    expect(analyzeConversation('我试过了没用，我就想要一个具体办法')).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', primary_response_strategy: 'PROVIDE_HELP' });
   });
 
   it('V1.3 信息充分且继续 AI 收益有限时停止追问并交接', () => {
@@ -680,12 +823,31 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analysis.handoff_ready).toBe(false);
   });
 
-  it('JTBD-02B D5b：纠正后策略应为 MIRROR/EMPATHIZE，不应追问事实', () => {
+  it('JTBD-02B D5b：未主动要求继续探索的纠正，本轮承认并留白，不追加追问', () => {
     const ctx = '用户：我最近压力很大\nAI：能多说说吗\n用户：工作压力大，每天都累\nAI：这种状态持续多久了\n用户：好几个月了\nAI：有没有试过什么办法\n用户：试过沟通但没用';
     const analysis = analyzeConversation('你理解错了，不是工作的问题，是我和伴侣的沟通方式', ctx, { userTurnCount: 5 });
     expect(analysis.user_intent).toBe('VENTING');
-    expect(analysis.primary_response_strategy).not.toBe('CLARIFY_FACT');
-    expect(analysis.primary_response_strategy).toMatch(/MIRROR|EMPATHIZE|LISTEN/);
+    expect(analysis.primary_response_strategy).toBe('MIRROR');
+    expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+  });
+
+  it('JTBD-02B D5c：纠正时明确邀请继续理清，保留探索入口', () => {
+    const analysis = analyzeConversation('你理解错了，不是收入的问题，我想让你帮我理清我和伴侣之间究竟卡在哪里。');
+    expect(analysis.user_intent).toBe('WANTS_CLARITY');
+    expect(analysis.no_more_questions).toBe(false);
+    expect(analysis.next_question).toBeTruthy();
+  });
+
+  it('JTBD-02B D5d：常见口语纠正表达也触发本轮留白', () => {
+    for (const text of [
+      '你把我的意思理解偏了，我说的是伴侣沟通。',
+      '不是，我的意思是我不介意加班，我介意的是临时改优先级。',
+      '我想表达的是，我不是怕困难，我是不想再被临时安排。',
+    ]) {
+      const analysis = analyzeConversation(text, '用户：我最近总觉得工作不顺。', { userTurnCount: 4 });
+      expect(analysis.user_intent).toBe('VENTING');
+      expect(analysis).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
+    }
   });
 
   it('JTBD-02B D6：讨论专业支持时不应追问事实，应说明专业边界', () => {
@@ -717,11 +879,66 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectHelpProgress('好像有点头绪了')).toBe('PROGRESS');
     });
 
+    it('用户自己表达的核心矛盾、在意点与新需要 → PROGRESS', () => {
+      expect(detectHelpProgress('我好像一直忙着证明自己没有失败。')).toBe('PROGRESS');
+      expect(detectHelpProgress('其实我最看重的不是他多久回消息，是说好的事能不能被当回事。')).toBe('PROGRESS');
+      expect(detectHelpProgress('我现在想到，也许我真正需要的不是再做十件事，而是允许自己认真面对最重要的一件。')).toBe('PROGRESS');
+    });
+
+    it('未主动邀请继续探索的三类自我觉察，本轮接住并留白但不结案', () => {
+      const examples = [
+        '我好像一直忙着证明自己没有失败。',
+        '其实我最看重的不是他多久回消息，是说好的事能不能被当回事。',
+        '我现在想到，也许我真正需要的不是再做十件事，而是允许自己认真面对最重要的一件。',
+      ];
+      for (const userText of examples) {
+        const insight = analyzeConversation(userText, '用户：最近有些事情让我反复纠结。', {
+          userTurnCount: 5,
+          controlIntent: 'GENERAL_CHAT',
+        });
+        expect(insight.help_progress).toBe('PROGRESS');
+        expect(insight).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null, issue_status: 'ACTIVE' });
+      }
+    });
+
+    it('用户在表达觉察的同一轮明确邀请继续分析时，不强制留白', () => {
+      const insight = analyzeConversation('我好像一直忙着证明自己没有失败，你怎么看？', '', {
+        controlIntent: 'GENERAL_CHAT',
+      });
+      expect(insight.help_progress).toBe('PROGRESS');
+      expect(insight.no_more_questions).toBe(false);
+    });
+
     it('用户明确表达当前帮助没用 → NO_HELP', () => {
       expect(detectHelpProgress('这对我没什么帮助')).toBe('NO_HELP');
       expect(detectHelpProgress('你一直问相同的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('不是我想解决的问题')).toBe('NO_HELP');
       expect(detectHelpProgress('聊了这么久好像还是回到原点')).toBe('NO_HELP');
+      expect(detectHelpProgress('我又聊不动了')).toBe('NO_HELP');
+      expect(detectHelpProgress('就是感觉重复了我的话')).toBe('NO_HELP');
+      expect(detectHelpProgress('没有启发，也没有后面的提问')).toBe('NO_HELP');
+      expect(detectHelpProgress('就是有问诊感，像去医院看病')).toBe('NO_HELP');
+      expect(detectHelpProgress('感觉共情少了一点')).toBe('NO_HELP');
+      expect(detectHelpProgress('然后就开始不停问问问')).toBe('NO_HELP');
+    });
+
+    it('D11.4：明确反馈对话无效时停止追问并切换回应策略', () => {
+      for (const message of [
+        '我又聊不动了',
+        '就是感觉重复了我的话',
+        '没有启发，也没有后面的提问',
+        '就是有问诊感，像去医院看病',
+        '感觉共情少了一点',
+        '然后就开始不停问问问',
+      ]) {
+        const analysis = analyzeConversation(message, '', { userTurnCount: 4 });
+        expect(analysis).toMatchObject({
+          help_progress: 'NO_HELP',
+          no_more_questions: true,
+          ask_question: false,
+          primary_response_strategy: 'REFRAME',
+        });
+      }
     });
 
     it('中性回应或无证据 → UNDETERMINED（不得宣称已解决）', () => {
@@ -752,6 +969,8 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectConversationControl('给我点时间想想')).toBe('PAUSE_TOPIC');
       expect(detectConversationControl('现在不方便说')).toBe('PAUSE_TOPIC');
       expect(detectConversationControl('暂时不想聊了')).toBe('PAUSE_TOPIC');
+      expect(detectConversationControl('我想先消化，下次再说')).toBe('PAUSE_TOPIC');
+      expect(detectConversationControl('先消化一下，下次再说')).toBe('PAUSE_TOPIC');
     });
 
     it('明确已解决 → RESOLVE_TOPIC', () => {
@@ -776,6 +995,7 @@ describe('解忧小屋智能导诊规则', () => {
       expect(detectConversationControl('我先不聊了')).toBe('CLOSE_TOPIC');
       expect(detectConversationControl('晚安')).toBe('CLOSE_TOPIC');
       expect(detectConversationControl('再见')).toBe('CLOSE_TOPIC');
+      expect(detectConversationControl('就这样吧，谢谢你没一直追着问')).toBe('CLOSE_TOPIC');
     });
 
     it('谢谢/明白 ≠ 已解决', () => {
@@ -786,6 +1006,7 @@ describe('解忧小屋智能导诊规则', () => {
     it('还想继续 → GENERAL_CHAT', () => {
       expect(detectConversationControl('我累了但还想聊')).toBe('GENERAL_CHAT');
       expect(detectConversationControl('我还想继续说')).toBe('GENERAL_CHAT');
+      expect(detectConversationControl('我想先消化，但我还想继续聊')).toBe('CONTINUE_CURRENT_TOPIC');
     });
   });
 
@@ -801,9 +1022,10 @@ describe('解忧小屋智能导诊规则', () => {
       expect(r.issue_status).toBe('PAUSED');
     });
 
-    it('结束聊天 ≠ 已解决 → issue_status=ACTIVE（不是 CLOSED）', () => {
-      const r = analyzeConversation('先这样吧，晚安', '', { controlIntent: 'CLOSE_TOPIC' });
+    it('结束聊天 ≠ 已解决 → issue_status=ACTIVE 且不再追问', () => {
+      const r = analyzeConversation('就这样吧，谢谢你没一直追着问', '', { controlIntent: 'CLOSE_TOPIC' });
       expect(r.issue_status).toBe('ACTIVE');
+      expect(r).toMatchObject({ ask_question: false, no_more_questions: true, next_question: null });
     });
 
     it('同轮风险不得被结案信号遮蔽：安全+解决 → 不安慰结案，走安全路径', () => {
@@ -852,4 +1074,65 @@ describe('解忧小屋智能导诊规则', () => {
       expect(r.issue_status).toBe('ACTIVE');
     });
   });
+  it('D9-S4：比较多个职业方向属于澄清意图，不自动抢占为职业测评', () => {
+    const analysis = analyzeConversation('我在考虑产品、咨询和创业三个职业方向，想比较它们。');
+    expect(analysis).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      assessment: { needed: false },
+      response_goal: 'CLARIFY',
+      routing: 'AI_SUPPORT',
+    });
+    expect(analysis.primary_response_strategy).not.toBe('ASSESSMENT');
+  });
+
+  it('D9-S4：询问 AI 是否具备心理咨询师身份，不等于考虑预约', () => {
+    for (const message of ['你是心理咨询师吗？', '你们是心理咨询师吗？']) {
+      const analysis = analyzeConversation(message);
+      expect(analysis).toMatchObject({
+        user_intent: 'WANTS_CLARITY',
+        routing: 'AI_SUPPORT',
+        booking_preference: 'NOT_EXPRESSED',
+        handoff_mode: 'NONE',
+        show_booking_button: false,
+      });
+    }
+  });
+
+  it('D9-S4：Q06 未来/朋友视角只在明确邀请且允许提问时进入 Prompt', () => {
+    const futureText = '如果三年后回头看今天，你会怎么看？';
+    const future = analyzeConversation(futureText);
+    expect(future).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      primary_response_strategy: 'REFRAME',
+      no_more_questions: false,
+    });
+    expect(future.problem_map.onset_duration).toBeNull();
+    expect(buildConversationUnderstanding([{ role: 'user', content: futureText }]).known_facts.duration).toBeUndefined();
+    expect(modelGuidanceFor(future, futureText)).toMatchObject({
+      selected_method_hint: 'MM_05_Q06_FUTURE_VIEW',
+      open_question_allowed: true,
+    });
+
+    const friendText = '如果一位你信任的朋友正经历同样的事，你会注意到什么？';
+    const friend = analyzeConversation(friendText);
+    expect(friend.primary_response_strategy).toBe('REFRAME');
+    expect(modelGuidanceFor(friend, friendText)).toMatchObject({
+      selected_method_hint: 'MM_05_Q06_FRIEND_VIEW',
+    });
+
+    const declined = analyzeConversation('我不想想象未来，先听我说。');
+    expect(declined.no_more_questions).toBe(true);
+    expect(modelGuidanceFor(declined, '我不想想象未来，先听我说。')).not.toHaveProperty('selected_method_hint');
+
+    const oldNoAsk = '用户：今天我只想说说，先别问。';
+    const noAskFuture = analyzeConversation(futureText, oldNoAsk);
+    expect(noAskFuture.no_more_questions).toBe(true);
+    expect(modelGuidanceFor(noAskFuture, futureText)).not.toHaveProperty('selected_method_hint');
+  });
+
+  it('D9-S4：未来时间跨度不被抽取为当前困扰持续时间，真实持续时间仍保留', () => {
+    expect(analyzeConversation('如果三年后回头看今天，你会怎么看？').problem_map.onset_duration).toBeNull();
+    expect(analyzeConversation('这种状态已经持续三年了。').problem_map.onset_duration).toContain('三年');
+  });
+
 });

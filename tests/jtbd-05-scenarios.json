@@ -240,8 +240,8 @@
       ],
       "expected": {
         "user_intent": "WANTS_ACTION",
-        "response_goal": "CLARIFY",
-        "primary_response_strategy": "CLARIFY_FACT"
+        "response_goal": "HELP",
+        "primary_response_strategy": "PROVIDE_HELP"
       },
       "evaluation": {
         "rule_pass": true,

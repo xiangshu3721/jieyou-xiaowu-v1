@@ -4,8 +4,14 @@ export type HumanHelpDecision = 'DECLINED' | 'CONSIDERING' | 'EXPLICIT' | 'NONE'
 
 const explicitHumanBookingPattern = /(?:^|[，,。！!；;\s])(?:(?:现在|现在就)?(?:我(?:现在|现在就|真的|确实|已经|就|还是)?|请|麻烦)?)(?:想|希望|需要|决定|确定|愿意|我要|要|准备|打算|现在就|马上|直接|帮我|请帮我|给我).{0,12}(?:找(?:个|位)?真人|真人聊|真人导师|预约(?:真人|导师|咨询师)?|约(?:个|位)?真人|找(?:个|位)?(?:导师|老师|心理咨询师|咨询师)|一对一|1\s*v\s*1)/i;
 
+export function isProfessionalIdentityQuestion(textInput: string) {
+  const text = textInput.trim();
+  return /^(?:你|你们|这里|解忧小屋|这个助手|这个AI).{0,6}(?:是|算是|属于|是不是|是否).{0,12}(?:心理咨询师|咨询师|心理医生|医生|治疗师|真人|人工|导师)/i.test(text);
+}
+
 export function humanHelpDecision(textInput: string): HumanHelpDecision {
   const text = textInput.trim().replace(/^(?:那|嗯|好)[，, ]*/, '');
+  if (isProfessionalIdentityQuestion(text)) return 'NONE';
   if (!/(?:真人|人工|导师|老师|咨询师|心理咨询|专业的人|找人聊|找个人聊|和人聊|一对一|1\s*v\s*1|预约|咨询服务)/i.test(text)) return 'NONE';
 
   // If the user first denies booking and then explicitly changes their mind in
@@ -300,7 +306,8 @@ export interface ConversationAnalysis {
 
   /**
    * JTBD-03：基于用户最新表达的帮助进展信号。
-   * 可选字段，向后兼容。默认不改变现有行为，仅在分析输出中附带。
+   * 自我觉察信号可在用户未明确邀请继续时阻止本轮追加追问，但不关闭 Issue；
+   * 明确继续分析/求助的请求仍优先。
    */
   help_progress?: HelpProgressSignal;
 

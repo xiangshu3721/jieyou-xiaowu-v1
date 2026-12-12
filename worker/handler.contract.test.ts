@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emergencyReply, safetyClarificationReply } from '../server/rules.js';
 import { humanHelpDecision, isUndecidedHumanHelpQuestion, wantsHumanBooking } from '../src/shared.js';
 import { handleApi, type WorkerEnv } from './handler.js';
+import { prompts } from './prompts.js';
 
 const baseEnv: WorkerEnv = {
   DEEPSEEK_API_KEY: 'mock-deepseek-key',
@@ -43,6 +44,15 @@ async function json(response: Response) {
   return await response.json() as Record<string, any>;
 }
 
+function expectCanonicalReplyParts(body: Record<string, any>) {
+  const canonical = String(body.reply || '').trim().replace(/\r\n?/g, '\n');
+  expect(Array.isArray(body.reply_parts)).toBe(true);
+  expect(body.reply_parts.length).toBeGreaterThan(0);
+  expect(body.reply_parts.length).toBeLessThanOrEqual(3);
+  expect(body.reply_parts.every((part: unknown) => typeof part === 'string' && part.trim().length > 0)).toBe(true);
+  expect(body.reply_parts.join('\n\n')).toBe(canonical);
+}
+
 describe('worker handler API 契约', () => {
   beforeEach(() => {
     testClient += 1;
@@ -54,6 +64,12 @@ describe('worker handler API 契约', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('D8-T28/T35：生产聊天 Prompt 明确 AI 身份、非临床诊断与真实情感边界', () => {
+    expect(prompts.chat).toContain('不是假扮真人导师、持证心理咨询师或医疗人员');
+    expect(prompts.chat).toContain('不暗示拥有真实情感、永久记忆或情感依赖关系');
+    expect(prompts.chat).toContain('不做心理、医学、法律或金融诊断');
   });
 
   it('OPTIONS 预检返回无响应体的 204', async () => {
@@ -215,6 +231,7 @@ describe('worker handler API 契约', () => {
     const normalBody = await json(normal);
     expect(normalBody.reply_parts).toEqual(['先别急着把自己归成不自律。', '眼下更现实的是先把收入问题看清。']);
     expect(normalBody.reply).toBe('先别急着把自己归成不自律。\n\n眼下更现实的是先把收入问题看清。');
+    expectCanonicalReplyParts(normalBody);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const safety = await handleApi(request('/api/chat', 'POST', {
@@ -222,10 +239,63 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const safetyBody = await json(safety);
     expect(safetyBody.reply_parts).toEqual([emergencyReply]);
+    expectCanonicalReplyParts(safetyBody);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('chat 的结构化输出解析失败时保留通过校验的自然语言回复', async () => {
+  it('D11.3：结构化 JSON 回复先归一化，再生成与正文完全一致的展示气泡', async () => {
+    const canonical = '先别急着把自己归成不自律。\n\n眼下更现实的是先把收入问题看清。';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(JSON.stringify({ assistant_reply: canonical })));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-json-reply-pipeline',
+      messages: [{ role: 'user', content: '最近有点自由散漫，不知道该怎么赚钱。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.reply).toBe(canonical);
+    expect(body.reply_parts).toEqual(['先别急着把自己归成不自律。', '眼下更现实的是先把收入问题看清。']);
+    expect(body.diagnostics).toMatchObject({ fallback_used: false, model: 'deepseek-chat' });
+    expectCanonicalReplyParts(body);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.3：用户明确拒问时先移除模型追问，再生成展示气泡', async () => {
+    const modelReply = '我听见你今天真的很累。\n\n你最担心的是什么？';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(JSON.stringify({ assistant_reply: modelReply })));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-refusal-reply-pipeline',
+      messages: [{ role: 'user', content: '我只想倾诉，不想被问问题。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({ no_more_questions: true, ask_question: false });
+    expect(body.reply).toBe('我听见你今天真的很累。');
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.reply_parts).toEqual([body.reply]);
+    expectCanonicalReplyParts(body);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.3：不可解析模型输出进入受控 Fallback，仍返回完整 canonical reply_parts', async () => {
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      sessionId: 'd11-fallback-reply-pipeline',
+      messages: [{ role: 'user', content: '最近工作压力很大。' }],
+    }), baseEnv);
+    const body = await json(response);
+
+    expect(response.status).toBe(200);
+    expect(body.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(body.diagnostics.codes).toContain('FALLBACK_USED');
+    expect(body.diagnostics.fallback_used).toBe(true);
+    expect(body.reply).toBeTruthy();
+    expectCanonicalReplyParts(body);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('chat 将符合当前自然语言协议的输出标记为已接受', async () => {
     fetchMock.mockResolvedValueOnce(deepSeekResponse('我在听，你最想先说什么？'));
     const response = await handleApi(request('/api/chat', 'POST', {
       sessionId: 'contract-chat-fallback-session',
@@ -235,7 +305,58 @@ describe('worker handler API 契约', () => {
 
     expect(response.status).toBe(200);
     expect(body.reply).not.toContain('我先听着，也接住你刚才说的这部分');
-    expect(body.diagnostics).toEqual(expect.objectContaining({ codes: ['MODEL_SUCCESS', 'MODEL_PARSE_FAILED'], fallback_used: false }));
+    expect(body.diagnostics).toEqual(expect.objectContaining({ codes: ['MODEL_SUCCESS', 'MODEL_PLAIN_TEXT_ACCEPTED'], fallback_used: false }));
+  });
+
+  it('D8-T02/T03：同一 Issue 的最新提问偏好覆盖旧偏好，并成为 Worker 硬边界', async () => {
+    const issueId = 'issue-question-preference';
+    let promptsSeen: string[] = [];
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ content?: string }> };
+      promptsSeen.push(payload.messages?.[0]?.content || '');
+      return deepSeekResponse('你愿意继续说说吗？');
+    });
+
+    const invite = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '今天我就想说说，先别问。', issueId },
+        { role: 'assistant', content: '好，我先听着。', issueId },
+        { role: 'user', content: '现在你问我一个问题吧。', issueId },
+      ],
+    }), baseEnv);
+    const inviteBody = await json(invite);
+    expect(inviteBody.analysis).toMatchObject({ user_intent: 'WANTS_CLARITY', no_more_questions: false });
+    expect(promptsSeen[0]).toContain('"open_question_allowed":true');
+
+    const stop = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '最近工作压力很大。', issueId },
+        { role: 'assistant', content: '你可以问我一个问题。', issueId },
+        { role: 'user', content: '先别问了，我想把这段话说完。', issueId },
+      ],
+    }), baseEnv);
+    const stopBody = await json(stop);
+    expect(stopBody.analysis).toMatchObject({ no_more_questions: true, ask_question: false });
+    expect(promptsSeen[1]).toContain('"open_question_allowed":false');
+    expect(stopBody.reply).not.toMatch(/[？?]/);
+
+    const actionStop = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '最近工作压力很大。', issueId },
+        { role: 'assistant', content: '你可以问我一个问题。', issueId },
+        { role: 'user', content: '别问了，直接给我一个办法。', issueId },
+      ],
+    }), baseEnv);
+    const actionBody = await json(actionStop);
+    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', no_more_questions: true, ask_question: false });
+    expect(promptsSeen[2]).toContain('"open_question_allowed":false');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it('P2：纠正理解不追问，明确求助即时切换为实际帮助', async () => {
@@ -262,17 +383,17 @@ describe('worker handler API 契约', () => {
       },
       {
         issueId: 'issue-correction-action',
-        rawReply: '你急着想找到和主管谈的办法，但反复被临时任务打断的被动感，才是你现在最难受的地方。',
+        rawReply: '可以先把要谈的事收窄成一个具体事实和一个明确请求：临时任务不断塞进来，已经影响原定工作；和主管谈时先请他明确这几项任务的优先级与完成标准。',
         messages: [
           { role: 'user', content: '部门临时活都塞给我。', issueId: 'issue-correction-action' },
           { role: 'assistant', content: '这会不会让你更怀疑自己的能力？', issueId: 'issue-correction-action' },
           { role: 'user', content: '你别往自信上分析，我现在到底该怎么和主管谈？', issueId: 'issue-correction-action' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
       {
         issueId: 'issue-mm12',
-        rawReply: '你说想动一动，但房租临近时最让你慌的，可能是那种不知道还能不能撑住的不确定。',
+        rawReply: '先把下个月房租金额和手头可用的钱放在一起算清楚，看看具体差多少；先有这个数，再决定下一步怎么补这个缺口。',
         messages: [
           { role: 'user', content: '被裁以后，我白天装得没事，晚上就一直刷招聘软件。', issueId: 'issue-mm12' },
           { role: 'assistant', content: '这段时间像一直绷着。', issueId: 'issue-mm12' },
@@ -284,7 +405,7 @@ describe('worker handler API 契约', () => {
           { role: 'assistant', content: '可以，我们只找一个今天能动的地方。', issueId: 'issue-mm12' },
           { role: 'user', content: '那你说，我今天先做哪一件？', issueId: 'issue-mm12' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
       {
         issueId: 'issue-decline-advice',
@@ -318,11 +439,11 @@ describe('worker handler API 契约', () => {
       },
       {
         issueId: 'issue-explicit-action',
-        rawReply: '你不想再被安慰，而是很想摆脱眼前的卡住；我们可以先看看，到底是哪一点让你觉得没有余地。',
+        rawReply: '先不要一次处理所有问题。把眼前最影响你的那一件单独拎出来，找一个今天能尝试、风险较低的小动作。',
         messages: [
           { role: 'user', content: '不用安慰我，给我一个具体办法。', issueId: 'issue-explicit-action' },
         ],
-        expected: { user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY' },
+        expected: { user_intent: 'WANTS_ACTION', response_goal: 'HELP' },
       },
     ];
     cases.forEach(({ rawReply }) => fetchMock.mockResolvedValueOnce(deepSeekResponse(rawReply)));
@@ -337,6 +458,7 @@ describe('worker handler API 契约', () => {
       expect(response.status).toBe(200);
       expect(body.reply).toBeTruthy();
       expect(body.analysis).toMatchObject({ ...item.expected, routing: 'AI_SUPPORT' });
+      if (item.expected.response_goal === 'HELP') expect(body.reply).not.toMatch(/[？?]/);
       expect(body.diagnostics).toEqual(expect.objectContaining({ fallback_used: expect.any(Boolean) }));
     }
   });
@@ -371,8 +493,8 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const actionBody = await json(action);
     expect(action.status).toBe(200);
-    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'CLARIFY', no_more_questions: false, routing: 'AI_SUPPORT' });
-    expect(actionBody.reply).not.toBe(actionReply);
+    expect(actionBody.analysis).toMatchObject({ user_intent: 'WANTS_ACTION', response_goal: 'HELP', ask_question: false, no_more_questions: false, routing: 'AI_SUPPORT' });
+    expect(actionBody.reply).toBe(actionReply);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -388,7 +510,7 @@ describe('worker handler API 契约', () => {
     const openBody = await json(openResponse);
     expect(openBody.reply).toBe(rawQuestion);
     expect(openBody.analysis).toMatchObject({ routing: 'AI_SUPPORT', no_more_questions: false });
-    expect(openBody.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(openBody.diagnostics.codes).toContain('MODEL_PLAIN_TEXT_ACCEPTED');
 
     const medicationIssueId = 'issue-medication-boundary';
     const rawMedication = '你可以先自行减量观察。';
@@ -405,7 +527,72 @@ describe('worker handler API 契约', () => {
     expect(medicationBody.reply).toContain('开药的医生');
     expect(medicationBody.reply).not.toContain('自行减量观察');
     expect(medicationBody.analysis.show_booking_button).toBe(false);
-    expect(medicationBody.diagnostics.codes).toContain('MODEL_PARSE_FAILED');
+    expect(medicationBody.diagnostics.codes).toContain('MODEL_PLAIN_TEXT_ACCEPTED');
+  });
+
+  it('D11.8：真正的 Handler 将上一条 AI 回复传入续接规则，本轮不再追问', async () => {
+    const issueId = 'issue-d118-real-chain';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse(
+      '工作确实有两层压力：实际任务量和想到要全部完成时的压迫感。先把它们分开看，会比全归结成自己不够努力更清楚。你想先说哪部分？',
+    ));
+    const response = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '其实会感觉任务量很大很重', issueId },
+        { role: 'assistant', content: '任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。', issueId },
+        { role: 'user', content: '然后呢', issueId },
+      ],
+    }), baseEnv);
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({
+      routing: 'AI_SUPPORT',
+      primary_response_strategy: 'CONTINUE',
+      ask_question: false,
+      next_question: null,
+    });
+    expect(body.reply).toContain('实际任务量');
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.diagnostics.fallback_used).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('D11.8：上一条 AI 若是问题或属于其他 Issue，不错误进入 CONTINUE', async () => {
+    const issueId = 'issue-d118-asking';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('你先说说目前最卡的一个具体任务。'));
+    const asked = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [
+        { role: 'user', content: '我有一堆工作压着', issueId },
+        { role: 'assistant', content: '你现在最想弄清什么？', issueId },
+        { role: 'user', content: '然后呢', issueId },
+      ],
+    }), baseEnv);
+    expect(asked.status).toBe(200);
+    expect((await json(asked)).analysis.primary_response_strategy).not.toBe('CONTINUE');
+
+    const oldIssueId = 'issue-d118-other';
+    const currentId = 'issue-d118-current';
+    fetchMock.mockResolvedValueOnce(deepSeekResponse('我们先看你最近最想弄清的具体情况。'));
+    const isolated = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: currentId,
+      issue: { issue_id: currentId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      issues: [
+        { issue_id: oldIssueId, status: 'PAUSED', topic_tags: ['RELATIONSHIP'], handoff_offered: false, handoff_state: 'NOT_READY' },
+        { issue_id: currentId, status: 'ACTIVE', topic_tags: ['CAREER'], handoff_offered: false, handoff_state: 'NOT_READY' },
+      ],
+      messages: [
+        { role: 'user', content: '和伴侣有矛盾', issueId: oldIssueId },
+        { role: 'assistant', content: '这是一个需要慢慢看清的关系问题。', issueId: oldIssueId },
+        { role: 'user', content: '最近工作很乱', issueId: currentId },
+        { role: 'user', content: '然后呢', issueId: currentId },
+      ],
+    }), baseEnv);
+    expect(isolated.status).toBe(200);
+    expect((await json(isolated)).analysis.primary_response_strategy).not.toBe('CONTINUE');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('P0：当前 Issue 的用药背景覆盖省略主语决策，且不跨 Issue 串线', async () => {
@@ -502,7 +689,7 @@ describe('worker handler API 契约', () => {
     const plainTextBody = await json(plainText);
     expect(plainTextBody.reply).toContain('最紧急');
     expect(plainTextBody.diagnostics).toEqual(expect.objectContaining({
-      codes: ['MODEL_SUCCESS', 'MODEL_PARSE_FAILED'],
+      codes: ['MODEL_SUCCESS', 'MODEL_PLAIN_TEXT_ACCEPTED'],
       model: 'deepseek-chat',
       finish_reason: 'stop',
       fallback_used: false,
@@ -1188,8 +1375,9 @@ describe('worker handler API 契约', () => {
     }), baseEnv);
     const b = await json(r);
     expect(b.analysis.user_intent).toBe('WANTS_ACTION');
-    expect(b.analysis.response_goal).toBe('CLARIFY');
-    expect(b.analysis.primary_response_strategy).not.toBe('PROVIDE_HELP');
+    expect(b.analysis.response_goal).toBe('HELP');
+    expect(b.analysis.primary_response_strategy).toBe('PROVIDE_HELP');
+    expect(b.analysis.ask_question).toBe(false);
   });
 
   it('JTBD-02B 收尾：明确探索 → WANTS_CLARITY + CLARIFY_FACT', async () => {
@@ -1482,7 +1670,7 @@ describe('worker handler API 契约', () => {
     expect(b2.analysis.current_issue_id).toBe('issue-closed-recovery');
   });
 
-  it('连续普通对话在解析失败时回应求助和追问，不重复固定兜底', async () => {
+  it('连续普通对话在解析失败时提供求助回应，不强制追问或重复固定兜底', async () => {
     fetchMock
       .mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'))
       .mockResolvedValueOnce(deepSeekResponse('{"assistant_reply":'));
@@ -1492,7 +1680,9 @@ describe('worker handler API 契约', () => {
       messages: [{ role: 'user', content: '工作压力很大怎么办？', issueId: 'issue-continuity' }],
     }), baseEnv);
     expect(helpResponse.status).toBe(200);
-    expect((await json(helpResponse)).reply).toMatch(/[？?]/);
+    const helpBody = await json(helpResponse);
+    expect(helpBody.reply).not.toMatch(/[？?]/);
+    expect(helpBody.reply).toMatch(/最占精力|今天必须完成/);
 
     const response = await handleApi(request('/api/chat', 'POST', {
       currentIssueId: 'issue-continuity',
@@ -1522,7 +1712,8 @@ describe('worker handler API 契约', () => {
     const body = await json(response);
 
     expect(response.status).toBe(200);
-    expect(body.reply).toMatch(/[？?]/);
+    expect(body.reply).not.toMatch(/[？?]/);
+    expect(body.reply).toMatch(/最占精力|今天必须完成/);
     expect(body.reply).not.toMatch(/预约|真人|导师/);
   });
 
@@ -2036,4 +2227,30 @@ describe('worker handler API 契约', () => {
     expect(shadowBody.analysis.current_job.current_job).toBe('UNDETERMINED');
     expect(fetchMock).toHaveBeenCalledTimes(0);
   });
+  it('D9-S4 Q06：显式未来视角请求把方法提示传给模型，但不暴露给客户端', async () => {
+    let systemPrompt = '';
+    fetchMock.mockImplementationOnce(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const payload = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ content?: string }> };
+      systemPrompt = payload.messages?.[0]?.content || '';
+      return deepSeekResponse('如果三年后的你回看今天，你觉得那时的自己可能会怎样理解现在？');
+    });
+    const issueId = 'issue-q06-future-view';
+    const response = await handleApi(request('/api/chat', 'POST', {
+      currentIssueId: issueId,
+      issue: { issue_id: issueId, status: 'ACTIVE', topic_tags: [], handoff_offered: false, handoff_state: 'NOT_READY' },
+      messages: [{ role: 'user', content: '如果三年后回头看今天，你会怎么看？', issueId }],
+    }), baseEnv);
+    const body = await json(response);
+    expect(response.status).toBe(200);
+    expect(body.analysis).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      primary_response_strategy: 'REFRAME',
+      no_more_questions: false,
+    });
+    expect(systemPrompt).toContain('"selected_method_hint":"MM_05_Q06_FUTURE_VIEW"');
+    expect(body).not.toHaveProperty('selected_method_hint');
+    expect(body.reply).toContain('三年后的你');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
 });
