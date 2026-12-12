@@ -105,6 +105,12 @@ describe('D11｜高质量开放式提问的模型指导', () => {
     }
   });
 
+  it('V2：Chat Prompt 不把人生多次经历默认缩窄成恋爱经历', () => {
+    expect(prompts.chat).toContain('尊重用户表述的范围');
+    expect(prompts.chat).toContain('不能因为对话里曾提到恋爱');
+    expect(prompts.chat).toContain('以纠正后的事实继续接住当下感受');
+  });
+
   it('聊天 Prompt 实际装载开放式问题质量规则', () => {
     expect(prompts.chat).toContain('开放式问题的质量，而不只是问句数量');
     expect(prompts.chat).toContain('用户明确问“怎么办/怎么做/下一步”时');
