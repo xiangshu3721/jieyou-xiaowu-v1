@@ -591,13 +591,13 @@ function isExplicitPerspectiveRequest(text: string) {
 
 function hasExplicitClarificationRequest(text: string) {
   return isOptionComparisonRequest(text) || isExplicitPerspectiveRequest(text)
-    || /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)呢|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
+    || /(?:帮我|请你|能不能|想请你).{0,12}(?:理清|弄清|分析|梳理)|(?:为什么|到底).{0,10}(?:是|怎么回事)|(?:然后|接下来|所以)(?:呢|勒|咧|嘞)|具体写什么|(?:事情|思绪|脑子).{0,8}(?:乱|一团)|心里(?:很|有点)?着急|(?:我)?(?:想|希望).{0,12}(?:怎么理解|理解一下|理解清楚)/.test(text);
 }
 
 /** 用户在 AI 已给出陈述性回应后说“然后呢/接下来呢”，才视为要求 AI 推进当前话题。 */
 export function isExplicitContinuationRequest(text: string, contextText = '') {
   const normalized = text.trim().replace(/[。！？!?]+$/g, '');
-  if (!/^(?:(?:那|所以)\s*)?(?:然后|接下来)(?:呢)?$/.test(normalized)) return false;
+  if (!/^(?:(?:那|所以)\s*)?(?:然后|接下来)(?:呢|勒|咧|嘞)?$/.test(normalized)) return false;
   const previousAssistant = contextText
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -851,7 +851,7 @@ function chooseNextQuestion(gaps: string[], latestText = '', problemMap?: Proble
       ? `你刚才提到“${scene}”，最近哪件事最让你想先理清？`
       : '你现在最想先理清的是哪件事？';
   }
-  if (/(?:然后|接下来|所以)呢|具体写什么/.test(latestText)) {
+  if (/(?:然后|接下来|所以)(?:呢|勒|咧|嘞)|具体写什么/.test(latestText)) {
     if (problemMap?.issue_types.includes('CAREER')) return '你说的工作压力，最近具体卡在哪一件事上？';
     return '你希望我先帮你把哪一件具体的事说清楚？';
   }
