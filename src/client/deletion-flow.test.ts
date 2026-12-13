@@ -74,7 +74,7 @@ describe('聊天删除边界', () => {
     const bookingStart = source.indexOf('function BookingPage()');
     const resultStart = source.indexOf('\nfunction ResultPage()', bookingStart);
     const bookingBody = source.slice(bookingStart, resultStart);
-    expect(bookingBody).toContain("/api/appointments/${encodeURIComponent(requestId)}/status");
+    expect(bookingBody).toContain('readAppointmentStatus(requestId)');
     expect(bookingBody).toContain("recovery === 'pending'");
     expect(bookingBody).toContain("recovery === 'unknown'");
     expect(bookingBody).toContain('尚无法确认预约是否写入');

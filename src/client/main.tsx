@@ -52,6 +52,18 @@ export interface AppointmentResponse {
   operationsBookingReceipt?: string;
 }
 
+export interface AppointmentStatusResponse {
+  status: string;
+  recordId?: string;
+  assignedMentor?: string;
+  result?: string;
+  updatedAt?: string;
+}
+
+export function readAppointmentStatus(requestId: string) {
+  return api<AppointmentStatusResponse>(`/api/appointments/${encodeURIComponent(requestId)}/status`);
+}
+
 export function isConfirmedAppointmentResponse(value: unknown): value is AppointmentResponse & { ok: true; status: 'submitted'; recordId: string } {
   const response = value as AppointmentResponse | null;
   return response?.ok === true && response.status === 'submitted' && typeof response.recordId === 'string' && response.recordId.trim().length > 0;
@@ -904,7 +916,7 @@ function BookingPage() {
           method: 'POST',
           body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })), operationsAnalytics }),
         }),
-        () => api<AppointmentResponse>(`/api/appointments/${encodeURIComponent(requestId)}/status`),
+        () => readAppointmentStatus(requestId),
         async (result) => {
           await finalizeRemoteSubmission(result);
           if (typeof result.operationsBookingReceipt === 'string') void sendOperationsBooking(apiBaseUrl, operationsAnalytics, requestId, result.operationsBookingReceipt);
@@ -934,11 +946,20 @@ function Field({ label, value, onChange, onBlur, placeholder }: { label: string;
 
 function ResultPage() {
   const requestId = new URLSearchParams(readAppRoute(location, appBaseUrl).search).get('requestId') || '';
-  const [status, setStatus] = useState<{ status: string; recordId?: string; assignedMentor?: string; result?: string; updatedAt?: string } | null>(null);
+  const [status, setStatus] = useState<AppointmentStatusResponse | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { if (!requestId) return; void api<typeof status>(`/api/appointments/${encodeURIComponent(requestId)}/status`).then(setStatus).catch((err) => setError(err instanceof Error ? err.message : '暂时无法查询状态')); }, [requestId]);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  async function refreshStatus() {
+    if (!requestId) return;
+    setError('');
+    setCheckingStatus(true);
+    try { setStatus(await readAppointmentStatus(requestId)); }
+    catch (err) { setError(err instanceof Error ? err.message : '暂时无法查询状态'); }
+    finally { setCheckingStatus(false); }
+  }
+  useEffect(() => { void refreshStatus(); }, [requestId]);
   const submitted = status?.status === 'submitted' || status?.status === '待分配' || status?.status === 'assigned' || status?.status === 'contacted' || status?.status === 'received';
-  return <div className="app-shell"><main className="result-page"><div className={`result-icon ${submitted ? 'ok' : 'pending'}`}>{submitted ? '✓' : '…'}</div><p className="eyebrow">预约状态</p><h1>{submitted ? '预约信息已真实提交。' : '正在确认提交状态。'}</h1><p className="result-copy">{submitted ? '后续由运营人员在飞书中人工分配导师并联系你。这里不会自动匹配，也不会要求你重复描述。' : '系统正在确认飞书写入结果，请保留下面的预约编号。'}</p>{requestId && <div className="request-number"><span>预约编号</span><strong>{requestId}</strong></div>}{status?.assignedMentor && <p className="status-detail">已分配导师：{status.assignedMentor}</p>}{status?.result && <p className="status-detail">接待信息：{status.result}</p>}{error && <div className="inline-error" role="alert">{error}</div>}<div className="result-actions"><button className="primary-button" onClick={() => { location.href = appPath('/chat'); }}>回到解忧小屋</button></div></main></div>;
+  return <div className="app-shell"><main className="result-page"><div className={`result-icon ${submitted ? 'ok' : 'pending'}`}>{submitted ? '✓' : '…'}</div><p className="eyebrow">预约状态</p><h1>{submitted ? '预约信息已真实提交。' : '正在确认提交状态。'}</h1><p className="result-copy">{submitted ? '后续由运营人员在飞书中人工分配导师并联系你。这里不会自动匹配，也不会要求你重复描述。' : '系统正在确认飞书写入结果，请保留下面的预约编号。'}</p>{requestId && <div className="request-number"><span>预约编号</span><strong>{requestId}</strong></div>}{status?.assignedMentor && <p className="status-detail">已分配导师：{status.assignedMentor}</p>}{status?.result && <p className="status-detail">接待信息：{status.result}</p>}{error && <div className="inline-error" role="alert">{error}</div>}<div className="result-actions"><button className="secondary-button" type="button" disabled={!requestId || checkingStatus} onClick={() => void refreshStatus()}>{checkingStatus ? '查询中…' : '重新查询状态'}</button><button className="primary-button" type="button" onClick={() => { location.href = appPath('/chat'); }}>回到解忧小屋</button></div></main></div>;
 }
 
 function DevPage() {
