@@ -301,7 +301,7 @@ describe('解忧小屋智能导诊规则', () => {
 
   it('D11.6：用户说“然后呢/接下来呢”时推进当前话题，不再用澄清问题回应', () => {
     const context = '用户：最近任务量很大很重，想到全部做完就觉得压得慌。\nAI：任务量压在那里，还没开始就先觉得重，这种卡确实很消耗人。';
-    for (const latest of ['然后呢', '那然后呢？', '所以然后呢？', '接下来呢？']) {
+    for (const latest of ['然后呢', '那然后呢？', '所以然后呢？', '接下来呢？', '然后勒？', '那然后咧？', '所以然后嘞？', '接下来勒？']) {
       const analysis = analyzeConversation(latest, context, { userTurnCount: 5 });
       expect(analysis).toMatchObject({
         user_intent: 'WANTS_CLARITY',
@@ -345,6 +345,36 @@ describe('解忧小屋智能导诊规则', () => {
       precedingAssistantReply: null,
     });
     expect(unrelatedOrMissing.primary_response_strategy).not.toBe('CONTINUE');
+  });
+
+  it('V2.2：用户纠正经济线索后说“然后勒”，推进当前工作话题且不误接旧事实', () => {
+    const context = '用户：最近工作压力很大。\n用户：我没有提到经济压力吧。';
+    const previousReply = '你说得对，是我误把经济压力带进来了。你现在说的是工作上的压力。';
+    const analysis = analyzeConversation('然后勒？', context, {
+      userTurnCount: 3,
+      issueTopicTags: ['CAREER'],
+      precedingAssistantReply: previousReply,
+    });
+    expect(analysis).toMatchObject({
+      user_intent: 'WANTS_CLARITY',
+      response_goal: 'MIRROR',
+      primary_response_strategy: 'CONTINUE',
+      ask_question: false,
+      next_question: null,
+      no_more_questions: false,
+    });
+    expect(analysis.problem_map.issue_types).not.toContain('MONEY');
+
+    const priorQuestion = analyzeConversation('然后勒？', context, {
+      userTurnCount: 3,
+      precedingAssistantReply: '工作上哪一件事最让你着急？',
+    });
+    expect(priorQuestion.primary_response_strategy).not.toBe('CONTINUE');
+    const noPreviousReply = analyzeConversation('然后勒？', context, {
+      userTurnCount: 3,
+      precedingAssistantReply: null,
+    });
+    expect(noPreviousReply.primary_response_strategy).not.toBe('CONTINUE');
   });
 
   it('P2：拒绝建议时不把被否定的行动词当作求助', () => {
