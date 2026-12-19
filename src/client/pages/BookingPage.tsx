@@ -11,6 +11,7 @@ import {
   submitAppointmentWithRecovery,
   type AppointmentResponse,
 } from '../api.js';
+import { clearTriageDraft, readTriageDraft } from '../data/quizzes.js';
 import { getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent } from '../learning.js';
 import { operationsIdentity, sendOperationsBooking } from '../operations-analytics.js';
 import { requestSafetyGate } from '../safety-gate.js';
@@ -83,6 +84,14 @@ export function BookingPage() {
       setContact(mainSession.profile?.contact || '');
       const storedMessages = await listMessages(mainSession.id);
       setMessages(storedMessages);
+      const triageDraft = readTriageDraft();
+      if (triageDraft && !summaryUserEditedRef.current) {
+        summaryRequestedRef.current = true;
+        setSummary(triageDraft.summary);
+        generatedSummaryRef.current = triageDraft.summary;
+        clearTriageDraft();
+        return;
+      }
       if (storedMessages.length && !summaryRequestedRef.current) {
         summaryRequestedRef.current = true;
         await requestSummary(mainSession, storedMessages);

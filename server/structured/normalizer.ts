@@ -91,7 +91,7 @@ export function replyPartsForDisplay(reply: string, analysis?: ConversationAnaly
 
 function isUnapprovedHandoffOffer(clause: string) {
   if (/(?:不|暂不|先不|不用|不想|无需|未必|不必).{0,4}(?:预约|找)(?:真人|导师|人工|咨询师)?/.test(clause)) return false;
-  return /(?:可以|建议|需要|不妨|欢迎).{0,8}(?:预约|找).{0,4}(?:真人|导师|人工|咨询师)|免费预约真人聊聊|(?:预约|找).{0,8}(?:真人|导师|人工|咨询师).{0,8}(?:更合适|会|能)|(?:下面|这里).{0,14}(?:预约|入口|按钮)|(?:提交后|提交以后|提交之后).{0,30}(?:真人|导师|人工|咨询师)|(?:真人|导师).{0,14}(?:一对一聊|联系你)/.test(clause);
+  return /(?:可以|建议|需要|不妨|欢迎).{0,8}(?:预约|找).{0,4}(?:真人|导师|人工|咨询师)|免费预约真人聊聊|(?:预约|找).{0,8}(?:真人|导师|人工|咨询师).{0,8}(?:更合适|会|能)|(?:下面|这里).{0,14}(?:预约|入口|按钮)|(?:提交后|提交以后|提交之后).{0,30}(?:真人|导师|人工|咨询师|联系|分配|处理)|(?:真人|导师).{0,14}(?:一对一聊|联系你)/.test(clause);
 }
 
 function removeUnapprovedHandoffOffers(reply: string) {
@@ -313,7 +313,7 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     if (!advanced) return fallbackReply(analysis, { ...context, allowQuestion: false });
     reply = advanced;
   }
-  if (analysis && !analysis.show_booking_button && analysis.user_intent !== 'WANTS_HUMAN' && /真人|导师|预约|人工|分配/.test(reply)) {
+  if (analysis && !analysis.show_booking_button && analysis.user_intent !== 'WANTS_HUMAN' && /真人|导师|预约|人工|分配|提交后|提交之后|提交以后/.test(reply)) {
     const withoutOffer = removeUnapprovedHandoffOffers(reply);
     if (!withoutOffer) return fallbackReply(analysis, context);
     reply = withoutOffer;

@@ -2,11 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { appBaseUrl, growthEnabled } from './api.js';
 import { GrowthAdminPage, GrowthPage } from './growth-page.js';
+import { AboutPage } from './pages/AboutPage.js';
 import { BookingPage } from './pages/BookingPage.js';
+import { CardPage } from './pages/CardPage.js';
 import { ChatPage } from './pages/ChatPage.js';
 import { DevPage } from './pages/DevPage.js';
 import { HomePage } from './pages/HomePage.js';
 import { LearningPage } from './pages/LearningPage.js';
+import { QuizPage } from './pages/QuizPage.js';
 import { ResultPage } from './pages/ResultPage.js';
 import { readAppRoute } from './router.js';
 import './styles.css';
@@ -35,6 +38,9 @@ function App() {
     };
   }, []);
 
+  if (route.path === '/quiz') return <QuizPage />;
+  if (route.path === '/card') return <CardPage />;
+  if (route.path === '/about') return <AboutPage />;
   if (route.path === '/booking') return <BookingPage />;
   if (route.path === '/booking/result') return <ResultPage />;
   if (route.path === '/dev') return <DevPage />;

@@ -243,3 +243,64 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   .assistant-turn .assistant-followup { margin-top: 5px; }
   .message-avatar-spacer { flex-basis: 34px; width: 34px; }
 }
+
+/* V2.0 Lightweight Triage Funnel (Home, Quiz, 1-Card Flash Session, About) */
+.home-nav-right { display: flex; align-items: center; gap: 12px; }
+.home-about-link { padding: 5px 12px; border: 1px solid #c9ded2; border-radius: 999px; color: #467867; font-size: 12px; text-decoration: none; background: rgba(255,255,255,.85); transition: border-color .18s, background .18s; }
+.home-about-link:hover { border-color: #79ab95; background: #f3faf5; }
+.home-cta-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.home-cta-secondary { padding: 13px 20px; border: 1.5px solid #9bc2b1; border-radius: 999px; background: #f6fbf8; color: #39695a; font-size: 15px; font-weight: 600; transition: background .18s, border-color .18s, transform .18s; }
+.home-cta-secondary:hover { background: #ebf5ef; border-color: #6f9e8b; transform: translateY(-1px); }
+.home-triage-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 28px 0 12px; }
+.home-triage-card, .triage-entry-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px 20px; border: 1px solid #e3ece7; border-radius: 18px; background: #fbfdfc; color: #25322f; text-align: left; transition: border-color .18s, transform .18s, box-shadow .18s; }
+.home-triage-card:hover, .triage-entry-card:hover { border-color: #9bc2b1; transform: translateY(-2px); box-shadow: 0 10px 24px rgba(48, 86, 72, .08); }
+.home-triage-card-human { background: #f2f8f4; border-color: #c7dfd2; }
+.home-triage-card strong, .triage-entry-card strong { font-size: 16px; font-weight: 650; color: #213730; }
+.home-triage-card p, .triage-entry-card p { margin: 0; font-size: 13px; line-height: 1.65; color: #5b6d67; }
+.triage-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6f2ec; color: #3c7160; font-size: 11px; font-weight: 600; }
+.triage-entry-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.triage-meta { font-size: 12px; color: #7b8c86; }
+.triage-entry-cta { margin-top: auto; padding-top: 4px; font-size: 13px; font-weight: 600; color: #467a69; }
+.triage-card-grid { display: grid; gap: 14px; margin-bottom: 16px; }
+.triage-reassure-box p { margin: 0; font-size: 14px; color: #586a64; line-height: 1.7; }
+.triage-reassure-box a { color: #3d7361; font-weight: 600; }
+.triage-progress-label { font-size: 13px; color: #5d746d; font-weight: 600; }
+.triage-progress-bar { width: 100%; height: 6px; margin-top: 10px; border-radius: 999px; background: #e8efeb; overflow: hidden; }
+.triage-progress-bar span { display: block; height: 100%; border-radius: 999px; background: #4f8777; transition: width .22s ease; }
+.quiz-question-title { margin: 0 0 18px; font-size: 19px; line-height: 1.6; color: #21362f; }
+.quiz-option-list { display: grid; gap: 10px; }
+.quiz-option-button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px 16px; border: 1.5px solid #e2ebe6; border-radius: 14px; background: #fff; color: #2d423b; font-size: 15px; text-align: left; transition: border-color .15s, background .15s; }
+.quiz-option-button:hover, .quiz-option-button.is-selected { border-color: #4f8777; background: #f2f9f5; color: #204439; }
+.quiz-score-row { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #e7efea; color: #5c706a; font-size: 14px; }
+.quiz-score-row strong { font-size: 22px; color: #346958; }
+.quiz-result-summary { margin: 0 0 14px; font-size: 15px; line-height: 1.75; color: #283c36; }
+.quiz-tips { margin: 0 0 14px; padding-left: 18px; color: #4c605a; font-size: 14px; line-height: 1.7; }
+.quiz-tips li { margin-bottom: 6px; }
+.quiz-result-actions, .card-reveal-actions, .about-actions { display: grid; gap: 10px; margin-top: 16px; }
+.healing-card-visual { padding: 28px 24px; border-radius: 20px; border: 1px solid rgba(79, 135, 119, .18); text-align: center; color: #2c2a25; }
+.healing-card-image { width: 100%; max-height: 220px; object-fit: cover; border-radius: 14px; margin-bottom: 14px; }
+.healing-card-keyword { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.72); color: #4b685e; font-size: 12px; font-weight: 600; }
+.healing-card-visual h2 { margin: 12px 0 8px; font-family: Georgia, "Songti SC", serif; font-size: 26px; font-weight: 600; color: #262520; }
+.healing-card-imagery { margin: 0 0 14px; font-size: 13px; color: #5d5b52; line-height: 1.7; }
+.healing-card-quote { margin: 0; padding: 12px 16px; border-radius: 14px; background: rgba(255,255,255,.68); font-size: 15px; line-height: 1.75; color: #293631; }
+.card-reveal-question { margin-top: 16px; padding: 14px 16px; border-radius: 14px; background: #f4faf6; border: 1px solid #dbeae1; }
+.card-reveal-question span { display: block; font-size: 11px; font-weight: 600; color: #4f8777; margin-bottom: 4px; }
+.card-reveal-question p { margin: 0; font-size: 15px; line-height: 1.65; color: #2a4039; }
+.flash-card-banner { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 12px 16px; border-radius: 14px; color: #2b2a25; font-size: 13px; line-height: 1.55; }
+.flash-chat-shell { display: flex; flex-direction: column; gap: 14px; }
+.flash-chat-stream { max-height: 460px; overflow-y: auto; padding-right: 4px; }
+.flash-composer { display: flex; gap: 10px; align-items: flex-end; }
+.flash-composer textarea { flex: 1; padding: 10px 12px; border: 1.5px solid #dce6e1; border-radius: 14px; resize: none; font-size: 15px; line-height: 1.5; }
+.flash-complete-card { display: grid; gap: 10px; padding: 16px; border-radius: 16px; background: #f3faf6; border: 1px solid #cce3d6; }
+.flash-complete-card p { margin: 0; font-size: 14px; line-height: 1.7; color: #2c433b; }
+.about-section { margin-bottom: 20px; }
+.about-section h2 { margin: 0 0 10px; font-size: 17px; color: #203730; }
+.about-section p, .about-section li { font-size: 14px; line-height: 1.75; color: #465a54; }
+.about-section ul { margin: 0; padding-left: 18px; }
+.about-section li { margin-bottom: 8px; }
+.about-note { padding: 10px 14px; border-radius: 12px; background: #f5f8f7; color: #5c6f69; font-size: 13px; }
+.about-external-link { display: inline-flex; justify-content: center; align-items: center; text-decoration: none; text-align: center; }
+@media (max-width: 760px) {
+  .home-triage-grid { grid-template-columns: 1fr; }
+  .flash-composer { flex-direction: column; align-items: stretch; }
+}
