@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ApiError, isConfirmedAppointmentResponse, readAppointmentStatus, submitAppointmentWithRecovery } from './main.js';
 
-const mainSource = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8');
+const resultPageSource = readFileSync(new URL('./pages/ResultPage.tsx', import.meta.url), 'utf8');
 
 describe('appointment submission recovery', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -86,10 +86,9 @@ describe('appointment submission recovery', () => {
       expect((init as RequestInit | undefined)?.method).toBeUndefined();
     }
 
-    const resultPage = mainSource.slice(mainSource.indexOf('function ResultPage()'), mainSource.indexOf('\nfunction DevPage()'));
-    expect(resultPage).toContain('重新查询状态');
-    expect(resultPage).toContain('onClick={() => void refreshStatus()}');
-    expect(resultPage).toContain('readAppointmentStatus(requestId)');
-    expect(resultPage).not.toContain("method: 'POST'");
+    expect(resultPageSource).toContain('重新查询状态');
+    expect(resultPageSource).toContain('onClick={() => void refreshStatus()}');
+    expect(resultPageSource).toContain('readAppointmentStatus(requestId)');
+    expect(resultPageSource).not.toContain("method: 'POST'");
   });
 });
