@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatResponse, ConversationAnalysis, IssueLifecycle } from '../../shared.js';
 import { wantsHumanBooking } from '../../shared.js';
-import { api, apiBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
+import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
+import { cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
+import { readAppRoute } from '../router.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from '../growth.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent, sendLearningReview, setLearningConsent } from '../learning.js';
 import { beaconOperationsCheckpoints, checkpointOperationsTurn, flushOperationsCheckpoints, setOperationsCheckpointTopic } from '../operations-analytics.js';
@@ -71,6 +73,7 @@ function wait(milliseconds: number, signal?: AbortSignal) {
 }
 
 const quickPrompts = ['最近总是焦虑怎么办', '工作压力很大怎么办', '我想找真人聊聊'];
+const MAX_FLASH_ROUNDS = 4;
 
 function hasHumanServiceCta(text: string) {
   if (/(不(?:建议|适合|需要|推荐)|不要).{0,8}(真人|预约|导师)/.test(text)) return false;
@@ -88,6 +91,9 @@ export function ChatPage() {
   const [revealingAssistantId, setRevealingAssistantId] = useState<string | null>(null);
   const [visibleReplyParts, setVisibleReplyParts] = useState<Record<string, number>>({});
   const [recording, setRecording] = useState(false);
+  const [activeCard, setActiveCard] = useState<AsvaCard | null>(null);
+  const [flashRound, setFlashRound] = useState(0);
+  const autoDrawHandledRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
   const initialScrollPendingRef = useRef(false);
@@ -284,6 +290,8 @@ export function ChatPage() {
   }
 
   useEffect(() => {
+    const initialRoute = readAppRoute(location, appBaseUrl);
+    const shouldAutoDraw = new URLSearchParams(initialRoute.search).get('action') === 'draw';
     history.replaceState(null, '', appPath('/chat'));
     (async () => {
       const mainSession = await getOrCreateSession();
@@ -296,6 +304,10 @@ export function ChatPage() {
       learningTrackerRef.current.resetFromMessages(storedMessages);
       initialScrollPendingRef.current = true;
       setMessages(storedMessages);
+      if (shouldAutoDraw && !autoDrawHandledRef.current) {
+        autoDrawHandledRef.current = true;
+        await performDrawCard(mainSession);
+      }
     })().catch(() => { if (mountedRef.current) setError('本地记录暂时无法打开，请检查浏览器存储权限。'); });
   }, []);
 
@@ -409,6 +421,27 @@ export function ChatPage() {
     startVoiceRecognition();
   }
 
+  async function performDrawCard(targetSession: LocalSession | null = session) {
+    if (!targetSession || sending) return;
+    followReplyRef.current = true;
+    setError('');
+    const drawn = drawOneCard(activeCard?.id);
+    const issueId = targetSession.currentIssueId;
+    const cardPrompt = `我为你抽了一张「${drawn.category} · ${drawn.title}」。\n${drawn.openingQuestion}`;
+    try {
+      const cardMessage = await addMessage(targetSession.id, 'assistant', cardPrompt, issueId, {
+        card: { id: drawn.id, category: drawn.category, title: drawn.title, image: drawn.image },
+      });
+      if (!mountedRef.current) return;
+      messagesRef.current = [...messagesRef.current, cardMessage];
+      setMessages(messagesRef.current);
+      setActiveCard(drawn);
+      setFlashRound(0);
+    } catch {
+      if (mountedRef.current) setError('抽卡记录保存失败，请稍后重试。');
+    }
+  }
+
   async function send() {
     const content = input.trim();
     if (!content || !session || sending) return;
@@ -457,7 +490,28 @@ export function ChatPage() {
         handoff_offered: issue.handoff_offered, handoff_state: issue.handoff_state,
         booking_case_id: issue.booking_case_id, user_turn_count: issue.user_turn_count,
       }));
-      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current }) });
+      const nextFlashRound = activeCard ? flashRound + 1 : 0;
+      const flashPayload = activeCard ? {
+        mode: 'flash_card',
+        flashCard: {
+          id: activeCard.id,
+          category: activeCard.category,
+          title: activeCard.title,
+          message: activeCard.brief,
+          meaning: activeCard.meaning,
+          round: nextFlashRound,
+          maxRounds: MAX_FLASH_ROUNDS,
+        },
+      } : {};
+      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current, ...flashPayload }) });
+      if (activeCard) {
+        if (nextFlashRound >= MAX_FLASH_ROUNDS) {
+          setActiveCard(null);
+          setFlashRound(0);
+        } else {
+          setFlashRound(nextFlashRound);
+        }
+      }
       setOperationsCheckpointTopic(operationsCheckpoint.sessionId, result.analysis.primary_topic);
       void flushOperationsCheckpoints(apiBaseUrl);
       const remainingReplyingTime = 900 - (performance.now() - replyingStartedAt);
@@ -576,18 +630,28 @@ export function ChatPage() {
         <div className="compact-header" aria-hidden={!scrolled}>
           {growthEnabled && <a className="compact-resource-link compact-resource-left" href={appPath('/growth')} tabIndex={scrolled ? 0 : -1}>最近的我</a>}
           <div className="compact-header-brand"><div className="compact-avatar"><span>解<br />忧</span></div><div><strong>解忧小屋</strong><small>AI 倾听 · 温和陪伴</small></div></div>
-          <a className="chat-about-link compact-about-link" href={appPath('/about')} tabIndex={scrolled ? 0 : -1}>关于我们</a>
+          <a className="chat-about-link compact-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer" tabIndex={scrolled ? 0 : -1}>关于我们</a>
         </div>
         <header className="chat-topbar">
           <div className="chat-topbar-brand"><div className="chat-topbar-avatar"><span>解<br />忧</span></div><div><strong>解忧小屋</strong><span>AI 倾听 · 温和陪伴</span></div></div>
-          <a className="chat-about-link" href={appPath('/about')}>关于我们</a>
+          <a className="chat-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
         </header>
         {visibleMessages.length > 0 && <section className="message-stream" aria-live="polite">
           {visibleMessages.map((message) => message.role === 'assistant' ? (
             <div key={message.id} className={`assistant-turn ${message.id === FIRST_WELCOME_MESSAGE_ID ? 'welcome-message' : ''}`}>
               {replyPartsForDisplay(message).slice(0, visibleReplyParts[message.id] ?? replyPartsForDisplay(message).length).map((part, index) => <div key={`${message.id}-${index}`} className={`message-row assistant ${index > 0 ? 'assistant-followup' : ''} bubble-fade-in`}>
                 {index === 0 ? <span className="message-avatar" aria-hidden="true">解<br />忧</span> : <span className="message-avatar-spacer" aria-hidden="true" />}
-                <div className="message-bubble">{part}{index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>免费预约真人聊聊</button>}</div>
+                <div className="message-bubble">
+                  {index === 0 && message.card && <div className="chat-drawn-card">
+                    {message.card.image && <img src={cardImageUrl(message.card.image)} alt={message.card.title} className="chat-drawn-card-img" loading="lazy" />}
+                    <div className="chat-drawn-card-meta">
+                      <span className="triage-pill">{message.card.category}</span>
+                      <strong>{message.card.title}</strong>
+                    </div>
+                  </div>}
+                  {part}
+                  {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>免费预约真人聊聊</button>}
+                </div>
               </div>)}
               {revealingAssistantId === message.id && <div className="message-row assistant assistant-replying-indicator" role="status" aria-label="正在继续回复"><span className="message-avatar-spacer" aria-hidden="true" /><div className="reply-typing-cue"><LoadingDots /></div></div>}
             </div>
@@ -598,7 +662,17 @@ export function ChatPage() {
       </div>
       <div className="chat-dock">
         <div className="chat-options">
-          <div className="quick-prompts-heading"><p>大家都在问 <span>→</span></p><button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button></div>
+          {activeCard && <div className="chat-active-card-bar">
+            <span>单卡闪电个案 · {activeCard.category}「{activeCard.title}」（{flashRound}/{MAX_FLASH_ROUNDS} 轮）</span>
+            <button type="button" onClick={() => { setActiveCard(null); setFlashRound(0); }}>结束抽卡</button>
+          </div>}
+          <div className="quick-prompts-heading">
+            <div className="chat-action-pills">
+              <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
+              <a className="quiz-link-pill" href={appPath('/quiz')}>3 分钟自测</a>
+            </div>
+            <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+          </div>
           <div className="quick-prompt-list">{quickPrompts.map((prompt) => <button key={prompt} onClick={() => useQuickPrompt(prompt)}>{prompt}</button>)}</div>
         </div>
         <section className="composer-card">

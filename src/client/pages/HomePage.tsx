@@ -14,7 +14,7 @@ export function HomePage() {
         </div>
         <div className="home-nav-right">
           <span className="home-nav-note">轻量导诊 · 温和陪伴</span>
-          <a className="home-about-link" href={appPath('/about')}>关于我们</a>
+          <a className="home-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
         </div>
       </header>
 
@@ -25,7 +25,7 @@ export function HomePage() {
           <div className="home-intro"><p>有些话，不想对熟人说；有些委屈，也不知从何说起。</p><p>没关系。在这里，你可以先抽一张解忧卡、做 3 分钟自测，或者匿名聊聊，需要时直接预约公益免费真人导师。</p></div>
           <div className="home-cta-group">
             <button className="home-cta" type="button" onClick={() => openPath('/chat')}>匿名说说心事 <span aria-hidden="true">→</span></button>
-            <button className="home-cta-secondary" type="button" onClick={() => openPath('/card')}>抽一张解忧卡</button>
+            <button className="home-cta-secondary" type="button" onClick={() => openPath('/chat?action=draw')}>抽一张解忧卡</button>
           </div>
           <p className="home-note">无需注册 · 不用实名 · 公益真人导师免费预约</p>
           {growthEnabled && <a className="home-growth-link" href={appPath('/growth')}>看看最近的我 <span aria-hidden="true">→</span></a>}
@@ -45,7 +45,7 @@ export function HomePage() {
       </section>
 
       <section className="home-triage-grid" aria-label="轻量导诊入口">
-        <button type="button" className="home-triage-card" onClick={() => openPath('/card')}>
+        <button type="button" className="home-triage-card" onClick={() => openPath('/chat?action=draw')}>
           <span className="triage-pill">轻度破冰</span>
           <strong>抽一张解忧卡</strong>
           <p>只抽一张牌，获得一句温润启发，还可顺着牌面做 5 分钟闪电梳理。</p>

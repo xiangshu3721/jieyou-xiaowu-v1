@@ -164,16 +164,20 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       let isFlashCardFinalRound = false;
       if (body.mode === 'flash_card' && body.flashCard && typeof body.flashCard === 'object') {
         const card = body.flashCard as Record<string, unknown>;
+        const category = typeof card.category === 'string' ? card.category.trim().slice(0, 20) : '';
         const title = typeof card.title === 'string' ? card.title.trim().slice(0, 40) : '';
         const keyword = typeof card.keyword === 'string' ? card.keyword.trim().slice(0, 40) : '';
         const cardMessage = typeof card.message === 'string' ? card.message.trim().slice(0, 160) : '';
+        const meaning = typeof card.meaning === 'string' ? card.meaning.trim().slice(0, 900) : '';
         const round = typeof card.round === 'number' && Number.isFinite(card.round) ? Math.max(1, Math.min(5, Math.round(card.round))) : 1;
         const maxRounds = typeof card.maxRounds === 'number' && Number.isFinite(card.maxRounds) ? Math.max(3, Math.min(5, Math.round(card.maxRounds))) : 4;
         isFlashCardFinalRound = round >= maxRounds;
-        flashCardGuidance = `\n\n【单张卡牌闪电个案模式（第 ${round}/${maxRounds} 轮）】\n用户抽到的单张解忧卡是「${title}」（关键词：${keyword}；寄语：${cardMessage}）。\n`
+        const cardMeta = [category, title ? `「${title}」` : '', keyword ? `关键词：${keyword}` : '', cardMessage ? `寄语：${cardMessage}` : ''].filter(Boolean).join(' · ');
+        const meaningBlock = meaning ? `\n【ASVA 官方牌义参考（仅供你内部理解，严禁照搬讲课或堆砌术语，要化成贴合用户处境的自然人话）】\n${meaning}\n` : '\n';
+        flashCardGuidance = `\n\n【单张 ASVA 镜像神通卡闪电个案模式（第 ${round}/${maxRounds} 轮）】\n用户抽到的单张卡牌：${cardMeta}${meaningBlock}`
           + (isFlashCardFinalRound
             ? '这是最后一轮收束：请用 2-4 句温暖平实的话总结用户在这几轮里照见的核心感受或卡点，不再提新问题，并自然告诉用户：如果想把这件事继续深入聊透，可以点击下方“免费预约真人聊聊”，由真人导师一对一陪伴。'
-            : '请结合这张牌的意象和用户刚说的内容，给出具体、真诚的简短承接（不要开头机械复述用户原话，不要二选一追问），并只问 1 个轻松、能帮用户把牌面感受连回现实具体处境的开放问题。');
+            : '请结合这张牌的象征与用户刚说的内容，给出具体、真诚的简短承接（不要开头机械复述用户原话，不要二选一追问），并只问 1 个轻松、能帮用户把牌面感受连回现实具体处境的开放问题。');
       }
       const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(guidance)}${watchGuidance}${flashCardGuidance}`;
       const completion = await invokeCompletion(

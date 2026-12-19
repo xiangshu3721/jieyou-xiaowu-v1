@@ -47,7 +47,7 @@ export function QuizPage() {
       summary: `刚做完「${quizResult.quizTitle}」（${quizResult.levelLabel}），想抽一张解忧卡理理当下心情。`,
       createdAt: new Date().toISOString(),
     });
-    location.href = appPath('/card');
+    location.href = appPath('/chat?action=draw');
   }
 
   return <div className="app-shell">
@@ -76,7 +76,7 @@ export function QuizPage() {
         </section>
 
         <section className="form-card triage-reassure-box">
-          <p>不想做题也没关系：你也可以直接去 <a href={appPath('/card')}>抽一张解忧卡</a>，或者 <a href={appPath('/booking')}>免费预约公益真人导师 1v1</a>。</p>
+          <p>不想做题也没关系：你也可以直接去 <a href={appPath('/chat?action=draw')}>抽一张解忧卡</a>，或者 <a href={appPath('/booking')}>免费预约公益真人导师 1v1</a>。</p>
         </section>
       </>}
 
