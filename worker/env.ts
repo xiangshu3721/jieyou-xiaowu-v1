@@ -64,6 +64,7 @@ export type DeepSeekMessage = { role: 'system' | 'user' | 'assistant'; content: 
 
 export interface PromptBundle {
   chat: string;
+  mirrorCard?: string;
   classifier: string;
   router: string;
   safety: string;

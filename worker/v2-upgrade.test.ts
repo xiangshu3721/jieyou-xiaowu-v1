@@ -35,14 +35,14 @@ describe('V2 triage upgrade regressions', () => {
     expect(cleaned).toContain('消耗不少');
   });
 
-  it('Stage 3: flash_card mode injects card context and enables booking CTA on final round', async () => {
+  it('Stage 3: flash_card mode injects card meaning and ASVA Mirror Technique rules continuously without forced round termination', async () => {
     let capturedSystemPrompt = '';
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
       capturedSystemPrompt = body.messages?.[0]?.content || '';
       return new Response(JSON.stringify({
         model: 'deepseek-chat',
-        choices: [{ finish_reason: 'stop', message: { content: '这几轮里，你看到了自己一直在替别人扛责。想深入聊透可以点下面的免费预约真人聊聊。' } }],
+        choices: [{ finish_reason: 'stop', message: { content: '听起来这些事像锁链一样把你绕得很累。如果 0 到 10 分，现在最压着你的那一份消耗大概在几分？' } }],
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }));
 
@@ -53,9 +53,15 @@ describe('V2 triage upgrade regressions', () => {
         sessionId: 'flash-card-04',
         currentIssueId: 'flash-card-04',
         mode: 'flash_card',
-        flashCard: { id: 'card-04', title: '松手的风筝', keyword: '区分边界', message: '有些重担原本就不全属于你。', round: 4, maxRounds: 4 },
+        flashCard: {
+          id: 'obstacle-05',
+          category: '障碍牌',
+          title: '纠缠与锁链',
+          message: '最沉重的锁链，往往是自己量身定制的。',
+          meaning: '当一个人被过往关系或执念缠住时，先看见缠住自己的到底是什么。',
+        },
         messages: [
-          { role: 'assistant', content: '你抽到了松手的风筝', issueId: 'flash-card-04' },
+          { role: 'assistant', content: '抽到纠缠与锁链，看看是被什么缠住了？', issueId: 'flash-card-04' },
           { role: 'user', content: '我总是把同事和家人的事都揽在自己身上，好累。', issueId: 'flash-card-04' },
         ],
       }),
@@ -64,10 +70,14 @@ describe('V2 triage upgrade regressions', () => {
     const response = await handleApi(request, testEnv);
     expect(response.status).toBe(200);
     const payload = await response.json() as { reply: string; analysis: { show_booking_button: boolean; no_more_questions: boolean } };
-    expect(capturedSystemPrompt).toContain('松手的风筝');
-    expect(capturedSystemPrompt).toContain('第 4/4 轮');
-    expect(payload.analysis.show_booking_button).toBe(true);
-    expect(payload.analysis.no_more_questions).toBe(true);
+    expect(capturedSystemPrompt).toContain('纠缠与锁链');
+    expect(capturedSystemPrompt).toContain('过往关系或执念');
+    expect(capturedSystemPrompt).toContain('聚焦');
+    expect(capturedSystemPrompt).toContain('厘清');
+    expect(capturedSystemPrompt).toContain('量化');
+    expect(capturedSystemPrompt).toContain('卡牌三层照射');
+    expect(capturedSystemPrompt).not.toContain('第 4/4 轮');
+    expect(payload.analysis.no_more_questions).toBe(false);
   });
 
   it('Stage 3: flash_card mode still enforces safety override on urgent crisis signals', async () => {

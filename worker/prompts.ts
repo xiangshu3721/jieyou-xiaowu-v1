@@ -1,5 +1,6 @@
 import systemPrompt from '../ai/system-prompt.md?raw';
 import conversationRules from '../ai/conversation-rules.md?raw';
+import mirrorCardRules from '../ai/mirror-card-rules.md?raw';
 import issueTaxonomy from '../ai/issue-taxonomy.md?raw';
 import routingRules from '../ai/routing-rules.md?raw';
 import safetyRules from '../ai/safety-rules.md?raw';
@@ -15,6 +16,7 @@ const trim = (value: string) => value.trim();
 
 export const prompts = {
   chat: [systemPrompt, conversationRules, naturalnessRules, issueLifecycleRules, issueTaxonomy, routingRules, safetyRules, assessmentRules].map(trim).join('\n\n'),
+  mirrorCard: trim(mirrorCardRules),
   classifier: trim(issueTaxonomy),
   router: trim(routingRules),
   safety: trim(safetyRules),
@@ -28,6 +30,7 @@ export const promptMetadata = {
   files: [
     'ai/system-prompt.md',
     'ai/conversation-rules.md',
+    'ai/mirror-card-rules.md',
     'ai/issue-taxonomy.md',
     'ai/routing-rules.md',
     'ai/safety-rules.md',

@@ -161,23 +161,17 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       const guidance = modelGuidanceFor(baseline, latestText) as Record<string, unknown>;
       if (deniedTopics.includes('MONEY')) guidance.do_not_assume = ['MONEY: 用户已明确否认当前经济压力、收入或欠钱问题，后续不要把旧提及当作现实事实'];
       let flashCardGuidance = '';
-      let isFlashCardFinalRound = false;
       if (body.mode === 'flash_card' && body.flashCard && typeof body.flashCard === 'object') {
         const card = body.flashCard as Record<string, unknown>;
         const category = typeof card.category === 'string' ? card.category.trim().slice(0, 20) : '';
         const title = typeof card.title === 'string' ? card.title.trim().slice(0, 40) : '';
         const keyword = typeof card.keyword === 'string' ? card.keyword.trim().slice(0, 40) : '';
         const cardMessage = typeof card.message === 'string' ? card.message.trim().slice(0, 160) : '';
-        const meaning = typeof card.meaning === 'string' ? card.meaning.trim().slice(0, 900) : '';
-        const round = typeof card.round === 'number' && Number.isFinite(card.round) ? Math.max(1, Math.min(5, Math.round(card.round))) : 1;
-        const maxRounds = typeof card.maxRounds === 'number' && Number.isFinite(card.maxRounds) ? Math.max(3, Math.min(5, Math.round(card.maxRounds))) : 4;
-        isFlashCardFinalRound = round >= maxRounds;
+        const meaning = typeof card.meaning === 'string' ? card.meaning.trim().slice(0, 1200) : '';
         const cardMeta = [category, title ? `「${title}」` : '', keyword ? `关键词：${keyword}` : '', cardMessage ? `寄语：${cardMessage}` : ''].filter(Boolean).join(' · ');
         const meaningBlock = meaning ? `\n【ASVA 官方牌义参考（仅供你内部理解，严禁照搬讲课或堆砌术语，要化成贴合用户处境的自然人话）】\n${meaning}\n` : '\n';
-        flashCardGuidance = `\n\n【单张 ASVA 镜像神通卡闪电个案模式（第 ${round}/${maxRounds} 轮）】\n用户抽到的单张卡牌：${cardMeta}${meaningBlock}`
-          + (isFlashCardFinalRound
-            ? '这是最后一轮收束：请用 2-4 句温暖平实的话总结用户在这几轮里照见的核心感受或卡点，不再提新问题，并自然告诉用户：如果想把这件事继续深入聊透，可以点击下方“免费预约真人聊聊”，由真人导师一对一陪伴。'
-            : '请结合这张牌的象征与用户刚说的内容，给出具体、真诚的简短承接（不要开头机械复述用户原话，不要二选一追问），并只问 1 个轻松、能帮用户把牌面感受连回现实具体处境的开放问题。');
+        const mirrorRules = deps.prompts.mirrorCard ? `\n${deps.prompts.mirrorCard}\n` : '';
+        flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡模式）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n请围绕这张牌持续陪伴用户探索眼前的烦恼（没有固定轮次上限，不主动宣布结束抽卡；除非用户之后抽了新卡）。先真诚承接用户刚说的内容，结合卡牌三层照射与镜像技术（聚焦、厘清、量化、开放式提问），用自然简短的人话陪伴觉察。`;
       }
       const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(guidance)}${watchGuidance}${flashCardGuidance}`;
       const completion = await invokeCompletion(
@@ -193,12 +187,6 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       };
       const parsed = completion.content && completion.finishReason !== 'length' ? parseAssistantOutput(completion.content) : null;
       const analysis = mergeAnalysis(baseline, parsed);
-      if (isFlashCardFinalRound && analysis.safety_status === 'NO_SIGNAL_DETECTED') {
-        analysis.show_booking_button = true;
-        analysis.booking_button_text = '免费预约真人聊聊';
-        analysis.no_more_questions = true;
-        analysis.ask_question = false;
-      }
       if (analysis.safety_status === 'URGENT') return json(200, withCurrentJobShadow({ reply: emergencyReply, reply_parts: replyPartsForDisplay(emergencyReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
       if (analysis.safety_status === 'NEEDS_CLARIFICATION') return json(200, withCurrentJobShadow({ reply: safetyClarificationReply, reply_parts: replyPartsForDisplay(safetyClarificationReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
       const replyContext = {

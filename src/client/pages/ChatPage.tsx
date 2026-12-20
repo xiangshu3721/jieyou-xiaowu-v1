@@ -3,7 +3,7 @@ import type { ChatResponse, ConversationAnalysis, IssueLifecycle } from '../../s
 import { wantsHumanBooking } from '../../shared.js';
 import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
-import { cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
+import { ASVA_CARDS, cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
 import { readAppRoute } from '../router.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from '../growth.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent, sendLearningReview, setLearningConsent } from '../learning.js';
@@ -73,7 +73,6 @@ function wait(milliseconds: number, signal?: AbortSignal) {
 }
 
 const quickPrompts = ['最近总是焦虑怎么办', '工作压力很大怎么办', '我想找真人聊聊'];
-const MAX_FLASH_ROUNDS = 4;
 
 function hasHumanServiceCta(text: string) {
   if (/(不(?:建议|适合|需要|推荐)|不要).{0,8}(真人|预约|导师)/.test(text)) return false;
@@ -92,7 +91,6 @@ export function ChatPage() {
   const [visibleReplyParts, setVisibleReplyParts] = useState<Record<string, number>>({});
   const [recording, setRecording] = useState(false);
   const [activeCard, setActiveCard] = useState<AsvaCard | null>(null);
-  const [flashRound, setFlashRound] = useState(0);
   const autoDrawHandledRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
@@ -304,6 +302,11 @@ export function ChatPage() {
       learningTrackerRef.current.resetFromMessages(storedMessages);
       initialScrollPendingRef.current = true;
       setMessages(storedMessages);
+      const lastCardMessage = [...storedMessages].reverse().find((item) => item.card?.id);
+      if (lastCardMessage?.card?.id) {
+        const matched = ASVA_CARDS.find((card) => card.id === lastCardMessage.card?.id) || null;
+        if (matched) setActiveCard(matched);
+      }
       if (shouldAutoDraw && !autoDrawHandledRef.current) {
         autoDrawHandledRef.current = true;
         await performDrawCard(mainSession);
@@ -427,7 +430,7 @@ export function ChatPage() {
     setError('');
     const drawn = drawOneCard(activeCard?.id);
     const issueId = targetSession.currentIssueId;
-    const cardPrompt = `我为你抽了一张「${drawn.category} · ${drawn.title}」。\n${drawn.openingQuestion}`;
+    const cardPrompt = drawn.openingQuestion;
     try {
       const cardMessage = await addMessage(targetSession.id, 'assistant', cardPrompt, issueId, {
         card: { id: drawn.id, category: drawn.category, title: drawn.title, image: drawn.image },
@@ -436,7 +439,6 @@ export function ChatPage() {
       messagesRef.current = [...messagesRef.current, cardMessage];
       setMessages(messagesRef.current);
       setActiveCard(drawn);
-      setFlashRound(0);
     } catch {
       if (mountedRef.current) setError('抽卡记录保存失败，请稍后重试。');
     }
@@ -490,7 +492,6 @@ export function ChatPage() {
         handoff_offered: issue.handoff_offered, handoff_state: issue.handoff_state,
         booking_case_id: issue.booking_case_id, user_turn_count: issue.user_turn_count,
       }));
-      const nextFlashRound = activeCard ? flashRound + 1 : 0;
       const flashPayload = activeCard ? {
         mode: 'flash_card',
         flashCard: {
@@ -499,19 +500,9 @@ export function ChatPage() {
           title: activeCard.title,
           message: activeCard.brief,
           meaning: activeCard.meaning,
-          round: nextFlashRound,
-          maxRounds: MAX_FLASH_ROUNDS,
         },
       } : {};
       const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current, ...flashPayload }) });
-      if (activeCard) {
-        if (nextFlashRound >= MAX_FLASH_ROUNDS) {
-          setActiveCard(null);
-          setFlashRound(0);
-        } else {
-          setFlashRound(nextFlashRound);
-        }
-      }
       setOperationsCheckpointTopic(operationsCheckpoint.sessionId, result.analysis.primary_topic);
       void flushOperationsCheckpoints(apiBaseUrl);
       const remainingReplyingTime = 900 - (performance.now() - replyingStartedAt);
@@ -603,6 +594,7 @@ export function ChatPage() {
       growthSentRef.current = new Set<string>();
       setSession(freshSession);
       setMessages(freshMessages);
+      setActiveCard(null);
       setError('');
     } catch {
       messagesRef.current = [];
@@ -642,12 +634,8 @@ export function ChatPage() {
               {replyPartsForDisplay(message).slice(0, visibleReplyParts[message.id] ?? replyPartsForDisplay(message).length).map((part, index) => <div key={`${message.id}-${index}`} className={`message-row assistant ${index > 0 ? 'assistant-followup' : ''} bubble-fade-in`}>
                 {index === 0 ? <span className="message-avatar" aria-hidden="true">解<br />忧</span> : <span className="message-avatar-spacer" aria-hidden="true" />}
                 <div className="message-bubble">
-                  {index === 0 && message.card && <div className="chat-drawn-card">
-                    {message.card.image && <img src={cardImageUrl(message.card.image)} alt={message.card.title} className="chat-drawn-card-img" loading="lazy" />}
-                    <div className="chat-drawn-card-meta">
-                      <span className="triage-pill">{message.card.category}</span>
-                      <strong>{message.card.title}</strong>
-                    </div>
+                  {index === 0 && message.card?.image && <div className="chat-drawn-card">
+                    <img src={cardImageUrl(message.card.image)} alt={message.card.title} className="chat-drawn-card-img" loading="lazy" />
                   </div>}
                   {part}
                   {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>免费预约真人聊聊</button>}
@@ -662,10 +650,6 @@ export function ChatPage() {
       </div>
       <div className="chat-dock">
         <div className="chat-options">
-          {activeCard && <div className="chat-active-card-bar">
-            <span>单卡闪电个案 · {activeCard.category}「{activeCard.title}」（{flashRound}/{MAX_FLASH_ROUNDS} 轮）</span>
-            <button type="button" onClick={() => { setActiveCard(null); setFlashRound(0); }}>结束抽卡</button>
-          </div>}
           <div className="quick-prompts-heading">
             <div className="chat-action-pills">
               <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
