@@ -75,8 +75,6 @@ function wait(milliseconds: number, signal?: AbortSignal) {
   });
 }
 
-const quickPrompts = ['最近总是焦虑怎么办', '工作压力很大怎么办', '我想找真人聊聊'];
-
 function hasHumanServiceCta(text: string) {
   if (/(不(?:建议|适合|需要|推荐)|不要).{0,8}(真人|预约|导师)/.test(text)) return false;
   return /将会有专门的导师好好倾听|真人服务|真人导师聊聊|预约真人|预约入口|找真人聊|免费预约真人聊聊|预约.{0,12}免费|真人导师.{0,12}联系|专门的导师.{0,12}(联系|倾听)/.test(text);
@@ -312,11 +310,9 @@ export function ChatPage() {
       setMessages(storedMessages);
       setHasUnreadMirror(hasUnreadMirrorInsight(storedMessages, listQuizHistory()));
       const lastCardMessage = [...storedMessages].reverse().find((item) => item.card?.id);
-      if (lastCardMessage?.card?.id) {
-        const matched = ASVA_CARDS.find((card) => card.id === lastCardMessage.card?.id) || null;
-        if (matched) setActiveCard(matched);
-      }
-      if (shouldAutoDraw && !autoDrawHandledRef.current) {
+      const matched = lastCardMessage?.card?.id ? ASVA_CARDS.find((card) => card.id === lastCardMessage.card?.id) || null : null;
+      if (matched) setActiveCard(matched);
+      if ((shouldAutoDraw || (focusPrompt && !matched)) && !autoDrawHandledRef.current) {
         autoDrawHandledRef.current = true;
         await performDrawCard(mainSession);
       }
@@ -455,7 +451,7 @@ export function ChatPage() {
 
   async function send() {
     const content = input.trim();
-    if (!content || !session || sending) return;
+    if (!content || !session || sending || !activeCard) return;
     followReplyRef.current = true;
     stopVoiceInput();
     if (wantsHumanBooking(content)) {
@@ -619,8 +615,6 @@ export function ChatPage() {
     }
   }
 
-  function useQuickPrompt(prompt: string) { setInput(prompt); }
-
   const visibleMessages = session ? messagesForDisplay(session, messages) : messages;
 
   return <div className="app-shell">
@@ -659,19 +653,29 @@ export function ChatPage() {
         {error && <div className="inline-error" role="alert">{error}</div>}
       </div>
       <div className="chat-dock">
-        <div className="chat-options">
-          <div className="quick-prompts-heading">
-            <div className="chat-action-pills">
-              <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
-            </div>
-            <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+        {!activeCard ? <section className="card-gate-box" aria-label="先抽一张解忧卡">
+          <div className="card-gate-copy">
+            <strong>先抽一张解忧卡，再开始倾诉</strong>
+            <p>静下心感受此刻的状态，抽一张与你共振的 ASVA 解忧卡，我们围绕这张牌慢慢聊透。</p>
           </div>
-          <div className="quick-prompt-list">{quickPrompts.map((prompt) => <button key={prompt} onClick={() => useQuickPrompt(prompt)}>{prompt}</button>)}</div>
-        </div>
-        <section className="composer-card">
-          <textarea id="chat-input" value={input} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="自由表达你的困惑，别有压力" rows={3} />
-          <div className="composer-bottom"><span className="composer-plus" aria-hidden="true">+</span><div className="composer-actions"><button type="button" className={`voice-button ${recording ? 'is-recording' : ''}`} disabled={sending} onClick={toggleVoiceInput} aria-label={recording ? '停止语音输入' : '开始语音输入'} title={recording ? '停止语音输入' : '语音转文字'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 19v3M8 22h8" /></svg></button><button type="button" className="send-circle" disabled={!input.trim() || sending} onClick={() => void send()} aria-label="发送">↑</button></div></div>
-        </section>
+          <div className="card-gate-actions">
+            <button type="button" className="draw-card-pill card-gate-btn" disabled={sending || !session} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
+            <button type="button" className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+          </div>
+        </section> : <>
+          <div className="chat-options">
+            <div className="quick-prompts-heading">
+              <div className="chat-action-pills">
+                <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>换一张解忧卡</button>
+              </div>
+              <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+            </div>
+          </div>
+          <section className="composer-card">
+            <textarea id="chat-input" value={input} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={`围绕「${activeCard.title}」说说你此刻的感受或烦恼…`} rows={3} />
+            <div className="composer-bottom"><span className="composer-plus" aria-hidden="true">+</span><div className="composer-actions"><button type="button" className={`voice-button ${recording ? 'is-recording' : ''}`} disabled={sending} onClick={toggleVoiceInput} aria-label={recording ? '停止语音输入' : '开始语音输入'} title={recording ? '停止语音输入' : '语音转文字'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 19v3M8 22h8" /></svg></button><button type="button" className="send-circle" disabled={!input.trim() || sending} onClick={() => void send()} aria-label="发送">↑</button></div></div>
+          </section>
+        </>}
         <div className="chat-footer"><button disabled={sending} onClick={() => void clearCurrentConversation()}>清空本次对话</button><div className="chat-footer-meta"><span>对话仅保存在当前浏览器</span></div></div>
         {(learningConsent || learningDeleteRetry) && <button className="learning-delete" type="button" disabled={learningDeleteBusy} onClick={() => void revokeLearningConsent()}>{learningDeleteBusy ? '正在删除学习数据…' : learningDeleteRetry ? '重试删除学习数据' : '撤回授权并删除本次学习数据'}</button>}
         <BottomTabBar active="chat" hasUnreadMirror={hasUnreadMirror} inline hidden={composerFocused} />

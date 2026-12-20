@@ -75,9 +75,55 @@ describe('V2 triage upgrade regressions', () => {
     expect(capturedSystemPrompt).toContain('聚焦');
     expect(capturedSystemPrompt).toContain('厘清');
     expect(capturedSystemPrompt).toContain('量化');
-    expect(capturedSystemPrompt).toContain('卡牌三层照射');
+    expect(capturedSystemPrompt).toContain('卡牌+问诊模式');
     expect(capturedSystemPrompt).not.toContain('第 4/4 轮');
     expect(payload.analysis.no_more_questions).toBe(false);
+  });
+
+  it('Stage 3: flash_card triage naturally activates booking guidance once enough turns accumulate without locking chat', async () => {
+    let capturedSystemPrompt = '';
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
+      capturedSystemPrompt = body.messages?.[0]?.content || '';
+      return new Response(JSON.stringify({
+        model: 'deepseek-chat',
+        choices: [{ finish_reason: 'stop', message: { content: '这几轮围绕这张牌，你已经看清了这份长期硬扛的消耗。如果想一对一理透，可以点下面的免费预约真人聊聊。' } }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+
+    const request = new Request('https://example.test/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'flash-card-triage',
+        currentIssueId: 'flash-card-triage',
+        mode: 'flash_card',
+        flashCard: {
+          id: 'obstacle-05',
+          category: '障碍牌',
+          title: '纠缠与锁链',
+          message: '最沉重的锁链，往往是自己量身定制的。',
+          meaning: '先看见缠住自己的到底是什么。',
+        },
+        messages: [
+          { role: 'assistant', content: '抽到纠缠与锁链，看看是被什么缠住了？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '工作上总是不敢拒绝同事。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '持续大概多久了？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '快一年了，每天都觉得很累。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '0到10分的话，消耗大概几分？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '有8分，晚上经常睡不好。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '之前试过什么办法调整吗？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '试过硬忍着或者自己看书，但还是卡在里面走不出来。', issueId: 'flash-card-triage' },
+        ],
+      }),
+    });
+
+    const response = await handleApi(request, testEnv);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { analysis: { show_booking_button: boolean; booking_button_text: string } };
+    expect(capturedSystemPrompt).toContain('自然引导预约真人服务');
+    expect(payload.analysis.show_booking_button).toBe(true);
+    expect(payload.analysis.booking_button_text).toBe('免费预约真人聊聊');
   });
 
   it('Stage 3: flash_card mode still enforces safety override on urgent crisis signals', async () => {

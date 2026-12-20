@@ -165,6 +165,7 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       const guidance = modelGuidanceFor(baseline, latestText) as Record<string, unknown>;
       if (deniedTopics.includes('MONEY')) guidance.do_not_assume = ['MONEY: 用户已明确否认当前经济压力、收入或欠钱问题，后续不要把旧提及当作现实事实'];
       let flashCardGuidance = '';
+      let flashCardReadyForHuman = false;
       if (body.mode === 'flash_card' && body.flashCard && typeof body.flashCard === 'object') {
         const card = body.flashCard as Record<string, unknown>;
         const category = typeof card.category === 'string' ? card.category.trim().slice(0, 20) : '';
@@ -175,7 +176,13 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
         const cardMeta = [category, title ? `「${title}」` : '', keyword ? `关键词：${keyword}` : '', cardMessage ? `寄语：${cardMessage}` : ''].filter(Boolean).join(' · ');
         const meaningBlock = meaning ? `\n【ASVA 官方牌义参考（仅供你内部理解，严禁照搬讲课或堆砌术语，要化成贴合用户处境的自然人话）】\n${meaning}\n` : '\n';
         const mirrorRules = deps.prompts.mirrorCard ? `\n${deps.prompts.mirrorCard}\n` : '';
-        flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡模式）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n请围绕这张牌持续陪伴用户探索眼前的烦恼（没有固定轮次上限，不主动宣布结束抽卡；除非用户之后抽了新卡）。先真诚承接用户刚说的内容，结合卡牌三层照射与镜像技术（聚焦、厘清、量化、开放式提问），用自然简短的人话陪伴觉察。`;
+        flashCardReadyForHuman = baseline.safety_status === 'NO_SIGNAL_DETECTED'
+          && baseline.handoff_state !== 'DECLINED'
+          && (baseline.minimum_sufficient_judgment || baseline.handoff_ready || userTurnCount >= 4);
+        const stageDirective = flashCardReadyForHuman
+          ? '【当前阶段：原型照见 + 自然引导预约真人服务】本轮已达到自然引导预约真人服务的时机：请先用 2-3 句真诚平实的话，把围绕这张牌照见的核心卡点与消耗总结给用户，再自然温和地引导用户点击下方「免费预约真人聊聊」，由公益真人导师一对一陪伴深入理透（不强迫、不催促）。'
+          : '【当前阶段：牌面/牌义照射 + 镜像轻问诊】请围绕这张牌持续陪伴用户探索眼前的烦恼：先真诚承接用户刚说的内容，结合卡牌三层照射与镜像问诊技术（聚焦主诉、厘清处境、0-10 分量化消耗、了解持续与影响），每轮最多只问 1 个自然开放问题，不盘问、不提前推销预约。';
+        flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡 · 卡牌+问诊模式，当前第 ${userTurnCount} 轮）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n${stageDirective}`;
       }
       const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(guidance)}${watchGuidance}${flashCardGuidance}`;
       const completion = await invokeCompletion(
@@ -191,6 +198,10 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       };
       const parsed = completion.content && completion.finishReason !== 'length' ? parseAssistantOutput(completion.content) : null;
       const analysis = mergeAnalysis(baseline, parsed);
+      if (flashCardReadyForHuman && analysis.safety_status === 'NO_SIGNAL_DETECTED' && analysis.handoff_state !== 'DECLINED') {
+        analysis.show_booking_button = true;
+        analysis.booking_button_text = '免费预约真人聊聊';
+      }
       if (analysis.safety_status === 'URGENT') return json(200, withCurrentJobShadow({ reply: emergencyReply, reply_parts: replyPartsForDisplay(emergencyReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
       if (analysis.safety_status === 'NEEDS_CLARIFICATION') return json(200, withCurrentJobShadow({ reply: safetyClarificationReply, reply_parts: replyPartsForDisplay(safetyClarificationReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
       const replyContext = {

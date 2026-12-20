@@ -33,7 +33,7 @@ describe('聊天删除边界', () => {
 
   it('发送期间禁止清空，并区分清空事务与回读失败', () => {
     const clearStart = chatSource.indexOf('  async function clearCurrentConversation()');
-    const clearEnd = chatSource.indexOf('\n  function useQuickPrompt', clearStart);
+    const clearEnd = chatSource.indexOf('\n  const visibleMessages =', clearStart);
     expect(clearStart).toBeGreaterThanOrEqual(0);
     expect(clearEnd).toBeGreaterThan(clearStart);
     const clearBody = chatSource.slice(clearStart, clearEnd);
