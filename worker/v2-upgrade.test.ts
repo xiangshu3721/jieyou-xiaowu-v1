@@ -106,4 +106,79 @@ describe('V2 triage upgrade regressions', () => {
     expect(payload.analysis.show_booking_button).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('Growth local-insight returns deep mirror patterns without requiring CloudBase', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      model: 'deepseek-chat',
+      choices: [{
+        finish_reason: 'stop',
+        message: {
+          content: JSON.stringify({
+            headline: '这半个月你一直在替别人兜底，心里最累的是没有喘息空间。',
+            patterns: [{
+              id: 'p1',
+              title: '习惯先照顾别人，把委屈往后放',
+              clues: ['同事甩过来我还是接了'],
+              underlyingNeed: '也许让你累的不是事本身，而是很难放心地说一次不。',
+              explorePrompt: '我想看看自己为什么总是很难开口拒绝别人。',
+              confidence: 'HIGH',
+            }],
+            strength: '你已经开始诚实地看见这份疲惫了。',
+            gentleFocus: '这周遇到不想接的要求时，先停 3 秒再回答。',
+            suggestHumanMentor: false,
+            humanMentorNote: '',
+          }),
+        },
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    const request = new Request('https://example.test/api/growth/local-insight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        period: '30d',
+        messageSignature: '30d:3:1:0:m3',
+        topWorry: '自我边界与承责',
+        messages: [
+          { role: 'user', content: '最近工作好累，同事甩过来我还是接了。' },
+          { role: 'user', content: '回家也不敢说，怕家人担心。' },
+          { role: 'user', content: '觉得自己每天都在硬撑。' },
+        ],
+      }),
+    });
+
+    const response = await handleApi(request, testEnv);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { ok: boolean; ready: boolean; insight: { headline: string; patterns: Array<{ title: string }> } };
+    expect(payload.ok).toBe(true);
+    expect(payload.ready).toBe(true);
+    expect(payload.insight.headline).toContain('兜底');
+    expect(payload.insight.patterns[0].title).toContain('照顾别人');
+  });
+
+  it('Growth local-insight pauses deep pattern analysis when urgent safety signals exist', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const request = new Request('https://example.test/api/growth/local-insight', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        period: '30d',
+        messageSignature: '30d:3:0:0:m3',
+        messages: [
+          { role: 'user', content: '最近太难熬了。' },
+          { role: 'user', content: '撑不下去了。' },
+          { role: 'user', content: '我现在正准备伤害自己。' },
+        ],
+      }),
+    });
+
+    const response = await handleApi(request, testEnv);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { insight: { safetyPaused: boolean; patterns: unknown[] } };
+    expect(payload.insight.safetyPaused).toBe(true);
+    expect(payload.insight.patterns).toHaveLength(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

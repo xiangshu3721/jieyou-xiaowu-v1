@@ -11,6 +11,7 @@ import bookingSummary from '../ai/booking-summary.md?raw';
 import conversationReviewer from '../ai/conversation-reviewer.md?raw';
 import growthEvent from '../ai/growth-event-extractor.md?raw';
 import growthInsight from '../ai/growth-insight.md?raw';
+import growthLocalMirror from '../ai/growth-local-mirror.md?raw';
 
 const trim = (value: string) => value.trim();
 
@@ -24,6 +25,7 @@ export const prompts = {
   reviewer: trim(conversationReviewer),
   growthEvent: trim(growthEvent),
   growthInsight: trim(growthInsight),
+  growthLocalMirror: trim(growthLocalMirror),
 };
 
 export const promptMetadata = {
@@ -41,6 +43,7 @@ export const promptMetadata = {
     'ai/conversation-reviewer.md',
     'ai/growth-event-extractor.md',
     'ai/growth-insight.md',
+    'ai/growth-local-mirror.md',
     'ai/test-cases.json',
     'ai/growth-test-cases.json',
     'ai/changelog.md',

@@ -148,7 +148,11 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       if (resolution.control_intent === 'RESOLVE_TOPIC') return json(200, withCurrentJobShadow({ reply: '那就好，需要的时候随时回来。', reply_parts: ['那就好，需要的时候随时回来。'], analysis: baseline, promptVersion, model: 'control-rule' }, baseline), request, allowAll);
 
       let watchGuidance = '';
-      if (body.growthConsent === true && typeof body.growthId === 'string') {
+      if (typeof body.localWatchText === 'string' && body.localWatchText.trim()) {
+        const localWatchText = body.localWatchText.trim().slice(0, 120);
+        const relevant = localWatchText.split(/[，。；、：\s,.;:!?！？“”「」]+/).map((item) => item.trim()).filter((item) => item.length >= 2).some((item) => latestText.includes(item)) || (localWatchText.includes('焦虑') && /焦虑|紧张|担心/.test(latestText)) || (localWatchText.includes('睡') && /睡|失眠|熬夜/.test(latestText)) || (localWatchText.includes('拒绝') && /拒绝|边界|不好意思|答应/.test(latestText));
+        if (relevant) watchGuidance = `\n用户本周在「最近的我」里选了一个轻轻留意的方向：“${localWatchText}”。只有在当前内容确实相关时，才自然地轻轻呼应，不要提“后台记录”或强行引导。`;
+      } else if (body.growthConsent === true && typeof body.growthId === 'string') {
         const growthStore = growthStoreFor(env, deps);
         const watch = growthStore ? await growthStore.getActiveWatch(body.growthId.trim()) : null;
         if (watch) {

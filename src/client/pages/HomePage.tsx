@@ -1,6 +1,25 @@
+import { useEffect, useState } from 'react';
 import { appPath, growthEnabled } from '../api.js';
+import { listQuizHistory } from '../data/quizzes.js';
+import { hasUnreadMirrorInsight } from '../growth-local.js';
+import { getOrCreateSession, listMessages } from '../storage.js';
 
 export function HomePage() {
+  const [hasUnreadMirror, setHasUnreadMirror] = useState(false);
+
+  useEffect(() => {
+    if (!growthEnabled) return;
+    let active = true;
+    (async () => {
+      try {
+        const session = await getOrCreateSession();
+        const messages = await listMessages(session.id);
+        if (active) setHasUnreadMirror(hasUnreadMirrorInsight(messages, listQuizHistory()));
+      } catch { /* best effort */ }
+    })();
+    return () => { active = false; };
+  }, []);
+
   function openPath(path: string) {
     location.href = appPath(path);
   }
@@ -64,6 +83,14 @@ export function HomePage() {
           <span className="triage-entry-cta">免费预约 →</span>
         </button>
       </section>
+
+      {growthEnabled && <a className="home-mirror-banner" href={appPath('/growth')}>
+        <div>
+          <strong>最近的我 {hasUnreadMirror && <span className="mirror-unread-dot" aria-label="有新的照见" />}</strong>
+          <p>一面不贴标签的内在镜子：看看最近的烦恼分布、情绪流动，以及可能被忽视的内在模式。</p>
+        </div>
+        <span className="home-mirror-cta">{hasUnreadMirror ? '有新照见 · 去看看 →' : '打开内在镜子 →'}</span>
+      </a>}
 
       <footer className="home-footer"><span>情绪 · 情感 · 工作 · 家庭</span><span>随时回来，继续说</span></footer>
     </main>

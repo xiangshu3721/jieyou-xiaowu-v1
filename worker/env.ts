@@ -72,6 +72,7 @@ export interface PromptBundle {
   reviewer: string;
   growthEvent: string;
   growthInsight: string;
+  growthLocalMirror?: string;
 }
 
 export interface PromptMetadata {

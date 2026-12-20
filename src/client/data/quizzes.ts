@@ -30,13 +30,24 @@ export interface QuizResult {
 }
 
 export interface TriageDraft {
-  source: 'quiz' | 'card';
+  source: 'quiz' | 'card' | 'growth';
   label: string;
   summary: string;
   createdAt: string;
 }
 
+export interface QuizHistoryEntry {
+  quizId: QuizId;
+  quizTitle: string;
+  level: QuizLevel;
+  levelLabel: string;
+  score: number;
+  maxScore: number;
+  createdAt: string;
+}
+
 const TRIAGE_DRAFT_KEY = 'jieyou_v2_triage_draft';
+const QUIZ_HISTORY_KEY = 'jieyou_v2_quiz_history';
 
 const frequencyOptions: QuizOption[] = [
   { label: '几乎没有', score: 0 },
@@ -175,7 +186,7 @@ export function readTriageDraft(): TriageDraft | null {
     const raw = sessionStorage.getItem(TRIAGE_DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<TriageDraft>;
-    if ((parsed.source === 'quiz' || parsed.source === 'card') && typeof parsed.summary === 'string' && parsed.summary.trim()) {
+    if ((parsed.source === 'quiz' || parsed.source === 'card' || parsed.source === 'growth') && typeof parsed.summary === 'string' && parsed.summary.trim()) {
       return {
         source: parsed.source,
         label: typeof parsed.label === 'string' ? parsed.label : '',
@@ -192,5 +203,40 @@ export function readTriageDraft(): TriageDraft | null {
 export function clearTriageDraft() {
   try {
     sessionStorage.removeItem(TRIAGE_DRAFT_KEY);
+  } catch { /* ignore */ }
+}
+
+export function recordQuizHistory(result: QuizResult): QuizHistoryEntry[] {
+  const entry: QuizHistoryEntry = {
+    quizId: result.quizId,
+    quizTitle: result.quizTitle,
+    level: result.level,
+    levelLabel: result.levelLabel,
+    score: result.score,
+    maxScore: result.maxScore,
+    createdAt: new Date().toISOString(),
+  };
+  const next = [entry, ...listQuizHistory()].slice(0, 20);
+  try {
+    localStorage.setItem(QUIZ_HISTORY_KEY, JSON.stringify(next));
+  } catch { /* ignore */ }
+  return next;
+}
+
+export function listQuizHistory(): QuizHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(QUIZ_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is QuizHistoryEntry => Boolean(item && typeof item.quizId === 'string' && typeof item.quizTitle === 'string'));
+  } catch {
+    return [];
+  }
+}
+
+export function clearQuizHistory() {
+  try {
+    localStorage.removeItem(QUIZ_HISTORY_KEY);
   } catch { /* ignore */ }
 }

@@ -4,8 +4,10 @@ import { wantsHumanBooking } from '../../shared.js';
 import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
 import { ASVA_CARDS, cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
+import { listQuizHistory } from '../data/quizzes.js';
 import { readAppRoute } from '../router.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from '../growth.js';
+import { hasUnreadMirrorInsight, readLocalWatch } from '../growth-local.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent, sendLearningReview, setLearningConsent } from '../learning.js';
 import { beaconOperationsCheckpoints, checkpointOperationsTurn, flushOperationsCheckpoints, setOperationsCheckpointTopic } from '../operations-analytics.js';
 import { requestSafetyGate } from '../safety-gate.js';
@@ -91,6 +93,7 @@ export function ChatPage() {
   const [visibleReplyParts, setVisibleReplyParts] = useState<Record<string, number>>({});
   const [recording, setRecording] = useState(false);
   const [activeCard, setActiveCard] = useState<AsvaCard | null>(null);
+  const [hasUnreadMirror, setHasUnreadMirror] = useState(false);
   const autoDrawHandledRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
@@ -289,8 +292,11 @@ export function ChatPage() {
 
   useEffect(() => {
     const initialRoute = readAppRoute(location, appBaseUrl);
-    const shouldAutoDraw = new URLSearchParams(initialRoute.search).get('action') === 'draw';
+    const params = new URLSearchParams(initialRoute.search);
+    const shouldAutoDraw = params.get('action') === 'draw';
+    const focusPrompt = params.get('focus')?.trim() || '';
     history.replaceState(null, '', appPath('/chat'));
+    if (focusPrompt) setInput(focusPrompt);
     (async () => {
       const mainSession = await getOrCreateSession();
       if (!mountedRef.current) return;
@@ -302,6 +308,7 @@ export function ChatPage() {
       learningTrackerRef.current.resetFromMessages(storedMessages);
       initialScrollPendingRef.current = true;
       setMessages(storedMessages);
+      setHasUnreadMirror(hasUnreadMirrorInsight(storedMessages, listQuizHistory()));
       const lastCardMessage = [...storedMessages].reverse().find((item) => item.card?.id);
       if (lastCardMessage?.card?.id) {
         const matched = ASVA_CARDS.find((card) => card.id === lastCardMessage.card?.id) || null;
@@ -502,7 +509,8 @@ export function ChatPage() {
           meaning: activeCard.meaning,
         },
       } : {};
-      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current, ...flashPayload }) });
+      const localWatchText = readLocalWatch()?.text || '';
+      const result = await api<ChatResponse>('/api/chat', { method: 'POST', signal: requestController.signal, body: JSON.stringify({ sessionId: activeSession.id, currentIssueId: requestIssueId, issue: issuePayload(activeSession), issues: issueContexts, messages: messagesRef.current.map(messagePayload), growthId: growthIdRef.current, growthConsent: growthConsentRef.current, localWatchText, ...flashPayload }) });
       setOperationsCheckpointTopic(operationsCheckpoint.sessionId, result.analysis.primary_topic);
       void flushOperationsCheckpoints(apiBaseUrl);
       const remainingReplyingTime = 900 - (performance.now() - replyingStartedAt);
@@ -543,6 +551,7 @@ export function ChatPage() {
       if (result.analysis.show_booking_button && !hadBookingButton) emitLearningEvent('booking_cta_shown', { route: result.analysis.routing });
       emitLearningEvent('chat_turn', { state: result.analysis.conversation_state, route: result.analysis.routing, topic: result.analysis.primary_topic });
       setMessages(messagesRef.current);
+      setHasUnreadMirror(hasUnreadMirrorInsight(messagesRef.current, listQuizHistory()));
       await revealAssistantParts(assistant);
     } catch (err) {
       if (mountedRef.current && !(err instanceof DOMException && err.name === 'AbortError')) setError(err instanceof Error ? err.message : 'AI 暂时没有回应，请稍后重试');
@@ -626,7 +635,10 @@ export function ChatPage() {
         </div>
         <header className="chat-topbar">
           <div className="chat-topbar-brand"><div className="chat-topbar-avatar"><span>解<br />忧</span></div><div><strong>解忧小屋</strong><span>AI 倾听 · 温和陪伴</span></div></div>
-          <a className="chat-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
+          <div className="chat-topbar-actions">
+            {growthEnabled && <a className="chat-mirror-link" href={appPath('/growth')}>最近的我{hasUnreadMirror && <span className="mirror-unread-dot" aria-label="有新照见" />}</a>}
+            <a className="chat-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
+          </div>
         </header>
         {visibleMessages.length > 0 && <section className="message-stream" aria-live="polite">
           {visibleMessages.map((message) => message.role === 'assistant' ? (

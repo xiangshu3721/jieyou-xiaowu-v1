@@ -23,6 +23,7 @@ const files = {
   reviewer: 'conversation-reviewer.md',
   growthEvent: 'growth-event-extractor.md',
   growthInsight: 'growth-insight.md',
+  growthLocalMirror: 'growth-local-mirror.md',
 };
 
 export const prompts = {
@@ -35,6 +36,7 @@ export const prompts = {
   reviewer: readRuleFile(files.reviewer),
   growthEvent: readRuleFile(files.growthEvent),
   growthInsight: readRuleFile(files.growthInsight),
+  growthLocalMirror: readRuleFile(files.growthLocalMirror),
 };
 
 export const promptMetadata = {

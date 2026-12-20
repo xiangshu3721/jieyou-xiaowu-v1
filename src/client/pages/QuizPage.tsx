@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { appBaseUrl, appPath } from '../api.js';
-import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
+import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, recordQuizHistory, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
 import { readAppRoute } from '../router.js';
 
 export function QuizPage() {
@@ -23,7 +23,9 @@ export function QuizPage() {
     nextAnswers[step] = score;
     setAnswers(nextAnswers);
     if (step + 1 >= selectedQuiz.questions.length) {
-      setResult(evaluateQuiz(selectedQuiz.id, nextAnswers));
+      const evaluated = evaluateQuiz(selectedQuiz.id, nextAnswers);
+      recordQuizHistory(evaluated);
+      setResult(evaluated);
     } else {
       setStep(step + 1);
     }
