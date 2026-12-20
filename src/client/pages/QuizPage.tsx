@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { appBaseUrl, appPath } from '../api.js';
+import { BottomTabBar } from '../components/BottomTabBar.js';
 import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, recordQuizHistory, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
 import { readAppRoute } from '../router.js';
 
@@ -51,7 +52,7 @@ export function QuizPage() {
     location.href = appPath('/chat?action=draw');
   }
 
-  return <div className="app-shell">
+  return <div className="app-shell has-bottom-tab">
     <main className="form-page triage-page">
       {!selectedQuiz && <>
         <div className="page-heading">
@@ -143,5 +144,6 @@ export function QuizPage() {
         </section>
       </>}
     </main>
+    <BottomTabBar active="quiz" />
   </div>;
 }

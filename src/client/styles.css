@@ -438,6 +438,21 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .chat-mirror-link:hover { background: #e6f4ec; border-color: #8ab8a3; }
 .mirror-unread-dot { width: 7px; height: 7px; border-radius: 50%; background: #d97c54; display: inline-block; }
 
+/* Bottom 3-Tab Navigation Bar */
+.has-bottom-tab .triage-page,
+.has-bottom-tab .mirror-page { padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+.bottom-tab-bar.is-fixed { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; border-top: 1px solid #dfece4; background: rgba(251, 254, 252, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bottom-tab-bar.is-inline { margin: 10px -14px -10px; border-top: 1px solid #e3eee7; background: rgba(251, 254, 252, .96); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.bottom-tab-inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 720px); margin: 0 auto; padding: 6px 8px 5px; gap: 4px; }
+.bottom-tab-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; border-radius: 12px; color: #7a9288; text-decoration: none; transition: color .15s, background .15s; }
+.bottom-tab-item:hover { color: #3f7261; background: rgba(79, 135, 119, .06); }
+.bottom-tab-item.is-active { color: #346b5a; background: rgba(79, 135, 119, .1); }
+.bottom-tab-icon { position: relative; display: grid; place-items: center; width: 22px; height: 22px; }
+.bottom-tab-icon svg { width: 20px; height: 20px; }
+.bottom-tab-label { font-size: 11px; font-weight: 500; line-height: 1.1; letter-spacing: .02em; }
+.bottom-tab-item.is-active .bottom-tab-label { font-weight: 600; }
+.bottom-tab-dot { position: absolute; top: -1px; right: -4px; width: 7px; height: 7px; border-radius: 50%; background: #d97c54; box-shadow: 0 0 0 2px #fbfefc; }
+
 .home-mirror-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 16px 20px; border: 1px solid #d6e7dd; border-radius: 18px; background: rgba(255,255,255,.78); text-decoration: none; color: inherit; transition: border-color .16s, transform .16s; }
 .home-mirror-banner:hover { border-color: #8ebaa5; transform: translateY(-1px); }
 .home-mirror-banner strong { display: inline-flex; align-items: center; gap: 7px; color: #2c5547; font-size: 14px; }

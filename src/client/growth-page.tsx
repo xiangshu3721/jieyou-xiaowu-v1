@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GrowthEvent, GrowthSnapshot, GrowthWatchItem } from '../shared.js';
 import { api, appPath } from './api.js';
+import { BottomTabBar } from './components/BottomTabBar.js';
 import { cardImageUrl } from './data/cards.js';
 import { clearQuizHistory, listQuizHistory, saveTriageDraft, type QuizHistoryEntry } from './data/quizzes.js';
 import { clearGrowthIdentity, getGrowthConsent, getGrowthId, setGrowthConsent } from './growth.js';
@@ -215,7 +216,7 @@ export function GrowthPage() {
   const isInsightStale = Boolean(deepInsight && deepInsight.messageSignature !== stats.messageSignature);
   const headlineText = deepInsight?.headline || stats.fallbackHeadline;
 
-  return <div className="app-shell growth-shell">
+  return <div className="app-shell growth-shell has-bottom-tab">
     <main className="growth-page mirror-page">
       <header className="growth-header">
         <a className="growth-back" href={appPath('/chat')}>← 回到解忧小屋</a>
@@ -447,6 +448,7 @@ export function GrowthPage() {
       {toast && <div className="growth-toast" role="status">{toast}</div>}
       {error && <div className="inline-error" role="alert">{error}</div>}
     </main>
+    <BottomTabBar active="growth" hasUnreadMirror={false} />
   </div>;
 }
 

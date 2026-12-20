@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatResponse, ConversationAnalysis, IssueLifecycle } from '../../shared.js';
 import { wantsHumanBooking } from '../../shared.js';
 import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
+import { BottomTabBar } from '../components/BottomTabBar.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
 import { ASVA_CARDS, cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
 import { listQuizHistory } from '../data/quizzes.js';
@@ -94,6 +95,7 @@ export function ChatPage() {
   const [recording, setRecording] = useState(false);
   const [activeCard, setActiveCard] = useState<AsvaCard | null>(null);
   const [hasUnreadMirror, setHasUnreadMirror] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const autoDrawHandledRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(true);
@@ -629,16 +631,12 @@ export function ChatPage() {
         followReplyRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
       }}>
         <div className="compact-header" aria-hidden={!scrolled}>
-          {growthEnabled && <a className="compact-resource-link compact-resource-left" href={appPath('/growth')} tabIndex={scrolled ? 0 : -1}>最近的我</a>}
           <div className="compact-header-brand"><div className="compact-avatar"><span>解<br />忧</span></div><div><strong>解忧小屋</strong><small>AI 倾听 · 温和陪伴</small></div></div>
           <a className="chat-about-link compact-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer" tabIndex={scrolled ? 0 : -1}>关于我们</a>
         </div>
         <header className="chat-topbar">
           <div className="chat-topbar-brand"><div className="chat-topbar-avatar"><span>解<br />忧</span></div><div><strong>解忧小屋</strong><span>AI 倾听 · 温和陪伴</span></div></div>
-          <div className="chat-topbar-actions">
-            {growthEnabled && <a className="chat-mirror-link" href={appPath('/growth')}>最近的我{hasUnreadMirror && <span className="mirror-unread-dot" aria-label="有新照见" />}</a>}
-            <a className="chat-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
-          </div>
+          <a className="chat-about-link" href="https://xiangshu3721.github.io/asva-official/" target="_blank" rel="noreferrer">关于我们</a>
         </header>
         {visibleMessages.length > 0 && <section className="message-stream" aria-live="polite">
           {visibleMessages.map((message) => message.role === 'assistant' ? (
@@ -665,18 +663,18 @@ export function ChatPage() {
           <div className="quick-prompts-heading">
             <div className="chat-action-pills">
               <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
-              <a className="quiz-link-pill" href={appPath('/quiz')}>3 分钟自测</a>
             </div>
             <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
           </div>
           <div className="quick-prompt-list">{quickPrompts.map((prompt) => <button key={prompt} onClick={() => useQuickPrompt(prompt)}>{prompt}</button>)}</div>
         </div>
         <section className="composer-card">
-          <textarea id="chat-input" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="自由表达你的困惑，别有压力" rows={3} />
+          <textarea id="chat-input" value={input} onFocus={() => setComposerFocused(true)} onBlur={() => setComposerFocused(false)} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder="自由表达你的困惑，别有压力" rows={3} />
           <div className="composer-bottom"><span className="composer-plus" aria-hidden="true">+</span><div className="composer-actions"><button type="button" className={`voice-button ${recording ? 'is-recording' : ''}`} disabled={sending} onClick={toggleVoiceInput} aria-label={recording ? '停止语音输入' : '开始语音输入'} title={recording ? '停止语音输入' : '语音转文字'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 19v3M8 22h8" /></svg></button><button type="button" className="send-circle" disabled={!input.trim() || sending} onClick={() => void send()} aria-label="发送">↑</button></div></div>
         </section>
         <div className="chat-footer"><button disabled={sending} onClick={() => void clearCurrentConversation()}>清空本次对话</button><div className="chat-footer-meta"><span>对话仅保存在当前浏览器</span></div></div>
         {(learningConsent || learningDeleteRetry) && <button className="learning-delete" type="button" disabled={learningDeleteBusy} onClick={() => void revokeLearningConsent()}>{learningDeleteBusy ? '正在删除学习数据…' : learningDeleteRetry ? '重试删除学习数据' : '撤回授权并删除本次学习数据'}</button>}
+        <BottomTabBar active="chat" hasUnreadMirror={hasUnreadMirror} inline hidden={composerFocused} />
       </div>
     </main>
   </div>;
