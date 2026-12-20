@@ -18,6 +18,34 @@ type ChatDiagnosticCode =
   | 'MODEL_REPLY_REJECTED'
   | 'FALLBACK_USED';
 
+type MirrorTriageStage = 'EXPLORING' | 'INVITE_READY' | 'DIRECT_HANDOFF';
+
+function detectMirrorConversionScenes(userTexts: string[], latestText: string): string[] {
+  const joined = userTexts.join('\n');
+  const scenes: string[] = [];
+  if (/但是|又想|一方面.{0,18}另一方面|拉扯|矛盾|叛逆|反复|每次都|总是|循环|忍不住|控制不住|自我怀疑|内耗|卡住/.test(joined)) {
+    scenes.push('深层内在冲突或反复循环');
+  }
+  if (/好几个月|半年|一年|好几年|很久|长期|一直|每天|睡不着|失眠|[789]分|10分|撑不住|崩溃|影响/.test(joined)) {
+    scenes.push('持续高强度消耗');
+  }
+  if (/试过|看书|调节|硬忍|忍着|熬着|克制|转移注意力|还是不行|没用|走不出来|解不开/.test(joined)) {
+    scenes.push('自行调整仍卡在原地');
+  }
+  if (/怎么.{0,8}(?:走出来|打破|改掉|破局|解决|松开)|彻底|深聊|理透|找人聊/.test(latestText)) {
+    scenes.push('用户流露破局或深聊意愿');
+  }
+  return scenes;
+}
+
+function hasNaturalHumanInvitation(text: string): boolean {
+  if (!text.trim()) return false;
+  if (/(?:不|先不|暂不|不用|不必|无需).{0,6}(?:预约|找)(?:真人|导师)/.test(text) && !/免费预约真人聊聊/.test(text)) {
+    return false;
+  }
+  return /免费预约真人聊聊|预约.{0,10}(?:真人|导师)|公益.{0,6}(?:真人)?导师|真人导师.{0,16}(?:一对一|陪伴|梳理|聊聊)|1v1.{0,8}(?:梳理|陪伴|空间)/.test(text);
+}
+
 export function safetyGateFor(body: Record<string, unknown>) {
   const messages = messagesValue(body.messages);
   const currentIssueId = typeof body.currentIssueId === 'string' && body.currentIssueId.trim() ? body.currentIssueId.trim() : '';
@@ -165,8 +193,10 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       const guidance = modelGuidanceFor(baseline, latestText) as Record<string, unknown>;
       if (deniedTopics.includes('MONEY')) guidance.do_not_assume = ['MONEY: 用户已明确否认当前经济压力、收入或欠钱问题，后续不要把旧提及当作现实事实'];
       let flashCardGuidance = '';
-      let flashCardReadyForHuman = false;
+      let isFlashCardMode = false;
+      let mirrorStage: MirrorTriageStage = 'EXPLORING';
       if (body.mode === 'flash_card' && body.flashCard && typeof body.flashCard === 'object') {
+        isFlashCardMode = true;
         const card = body.flashCard as Record<string, unknown>;
         const category = typeof card.category === 'string' ? card.category.trim().slice(0, 20) : '';
         const title = typeof card.title === 'string' ? card.title.trim().slice(0, 40) : '';
@@ -176,13 +206,47 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
         const cardMeta = [category, title ? `「${title}」` : '', keyword ? `关键词：${keyword}` : '', cardMessage ? `寄语：${cardMessage}` : ''].filter(Boolean).join(' · ');
         const meaningBlock = meaning ? `\n【ASVA 官方牌义参考（仅供你内部理解，严禁照搬讲课或堆砌术语，要化成贴合用户处境的自然人话）】\n${meaning}\n` : '\n';
         const mirrorRules = deps.prompts.mirrorCard ? `\n${deps.prompts.mirrorCard}\n` : '';
-        flashCardReadyForHuman = baseline.safety_status === 'NO_SIGNAL_DETECTED'
+
+        const issueUserTexts = analysisMessages.filter((message) => message.role === 'user').map((message) => message.content);
+        const recentAssistantTexts = analysisMessages.filter((message) => message.role === 'assistant').slice(-2).map((message) => message.content);
+        const recentlyInvited = recentAssistantTexts.some((text) => hasNaturalHumanInvitation(text));
+        const hasInvitedBefore = analysisMessages.some((message) => message.role === 'assistant' && hasNaturalHumanInvitation(message.content));
+        const matchedScenes = detectMirrorConversionScenes(issueUserTexts, latestText);
+        const explicitBreakthrough = matchedScenes.includes('用户流露破局或深聊意愿');
+
+        if (baseline.handoff_mode === 'DIRECT_HANDOFF' || baseline.user_intent === 'WANTS_HUMAN') {
+          mirrorStage = 'DIRECT_HANDOFF';
+        } else if (
+          baseline.safety_status === 'NO_SIGNAL_DETECTED'
           && baseline.handoff_state !== 'DECLINED'
-          && (baseline.minimum_sufficient_judgment || baseline.handoff_ready || userTurnCount >= 4);
-        const stageDirective = flashCardReadyForHuman
-          ? '【当前阶段：原型照见 + 自然引导预约真人服务】本轮已达到自然引导预约真人服务的时机：请先用 2-3 句真诚平实的话，把围绕这张牌照见的核心卡点与消耗总结给用户，再自然温和地引导用户点击下方「免费预约真人聊聊」，由公益真人导师一对一陪伴深入理透（不强迫、不催促）。'
-          : '【当前阶段：牌面/牌义照射 + 镜像轻问诊】请围绕这张牌持续陪伴用户探索眼前的烦恼：先真诚承接用户刚说的内容，结合卡牌三层照射与镜像问诊技术（聚焦主诉、厘清处境、0-10 分量化消耗、了解持续与影响），每轮最多只问 1 个自然开放问题，不盘问、不提前推销预约。';
-        flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡 · 卡牌+问诊模式，当前第 ${userTurnCount} 轮）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n${stageDirective}`;
+          && !recentlyInvited
+          && (
+            (userTurnCount >= 4 && (matchedScenes.length >= 1 || baseline.minimum_sufficient_judgment || baseline.handoff_ready))
+            || userTurnCount >= 5
+            || (userTurnCount >= 3 && explicitBreakthrough)
+          )
+        ) {
+          mirrorStage = 'INVITE_READY';
+        } else {
+          mirrorStage = 'EXPLORING';
+        }
+
+        if (mirrorStage === 'INVITE_READY' || mirrorStage === 'DIRECT_HANDOFF') {
+          guidance.show_booking_button = true;
+          guidance.booking_button_text = '免费预约真人聊聊';
+        } else {
+          guidance.show_booking_button = false;
+        }
+
+        const sceneNote = matchedScenes.length ? `已识别的高价值转化场景：${matchedScenes.join('、')}。` : '';
+        const echoNote = hasInvitedBefore ? '（注：此前曾温和提过一次真人预约，如本轮确实聊出了更深一层的新突破，可换个贴合本轮新发现的角度轻轻二次呼应，切忌生硬催促。）' : '';
+        const stageDirective = mirrorStage === 'DIRECT_HANDOFF'
+          ? '【当前阶段：DIRECT_HANDOFF · 直接承接真人意愿】用户已明确希望找真人聊聊：请先用 1-2 句温暖具体的共情接住对方，再自然告诉对方直接点击下方的「免费预约真人聊聊」，由公益真人导师一对一陪伴。'
+          : mirrorStage === 'INVITE_READY'
+            ? `【当前阶段：INVITE_READY · 从容择机丝滑引导真人】${sceneNote}${echoNote}当前已聊满足够轮次，允许你在本轮按「深度看见 → 点破一层 → 托出真人场域价值 → 零压迫留白邀请」四步真人导师口吻，自然引导用户点击下方的「免费预约真人聊聊」（并说明想继续在这里多聊两句也随时欢迎）。如果用户本轮刚刚抛出一个全新的关键冲突、你判断还需要先共情厘清 1 轮才更丝滑，也可以本轮先不提预约、只做深度共情与 1 个高质量开放式提问。`
+            : '【当前阶段：EXPLORING · 镜像共情与开放式厘清】从容陪伴，严禁提前提及真人、导师或预约！请像温暖有洞察力的真人镜像导师一样，先用 1-2 句真诚共情接住用户眼前的拉扯与感受（绝不机械复述原话），结合当前卡牌的牌面或牌义，用 1 个自然有温度的开放式问题（了解事实/挖掘感受/0-10 分量化/换视角等）陪用户把核心卡点看清。';
+
+        flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡 · 卡牌+问诊模式，第 ${userTurnCount} 轮）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n${stageDirective}`;
       }
       const serverGuidance = `\n\n服务端对话控制（不要原样展示给用户）：\n${JSON.stringify(guidance)}${watchGuidance}${flashCardGuidance}`;
       const completion = await invokeCompletion(
@@ -198,9 +262,13 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       };
       const parsed = completion.content && completion.finishReason !== 'length' ? parseAssistantOutput(completion.content) : null;
       const analysis = mergeAnalysis(baseline, parsed);
-      if (flashCardReadyForHuman && analysis.safety_status === 'NO_SIGNAL_DETECTED' && analysis.handoff_state !== 'DECLINED') {
-        analysis.show_booking_button = true;
-        analysis.booking_button_text = '免费预约真人聊聊';
+      if (isFlashCardMode && analysis.safety_status === 'NO_SIGNAL_DETECTED' && analysis.handoff_state !== 'DECLINED') {
+        if (mirrorStage === 'INVITE_READY' || mirrorStage === 'DIRECT_HANDOFF') {
+          analysis.show_booking_button = true;
+          analysis.booking_button_text = '免费预约真人聊聊';
+        } else {
+          analysis.show_booking_button = false;
+        }
       }
       if (analysis.safety_status === 'URGENT') return json(200, withCurrentJobShadow({ reply: emergencyReply, reply_parts: replyPartsForDisplay(emergencyReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
       if (analysis.safety_status === 'NEEDS_CLARIFICATION') return json(200, withCurrentJobShadow({ reply: safetyClarificationReply, reply_parts: replyPartsForDisplay(safetyClarificationReply, analysis), analysis, promptVersion, model: 'safety-rule', diagnostics }, analysis), request, allowAll);
@@ -209,6 +277,7 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
         issueUserContext: userContextText(analysisMessages.slice(0, -1)),
         recentUserMessages: analysisMessages.filter((message) => message.role === 'user').slice(-2).map((message) => message.content),
         recentAssistantReplies: analysisMessages.filter((message) => message.role === 'assistant').slice(-2).map((message) => message.content),
+        flashCardMode: isFlashCardMode,
       };
       const fallback = () => {
         diagnostics.codes.push('FALLBACK_USED');
@@ -246,6 +315,13 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
           reply = fallback();
         } else {
           reply = normalized;
+        }
+      }
+      if (isFlashCardMode && analysis.safety_status === 'NO_SIGNAL_DETECTED') {
+        if (diagnostics.fallback_used) {
+          analysis.show_booking_button = mirrorStage === 'DIRECT_HANDOFF';
+        } else if (mirrorStage === 'INVITE_READY') {
+          analysis.show_booking_button = hasNaturalHumanInvitation(reply);
         }
       }
       return json(200, withCurrentJobShadow({ reply, reply_parts: replyPartsForDisplay(reply, analysis), analysis, promptVersion, model: diagnostics.model, diagnostics }, analysis), request, allowAll);

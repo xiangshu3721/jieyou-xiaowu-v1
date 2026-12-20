@@ -6,6 +6,7 @@ export interface ReplyContext {
   issueUserContext?: string;
   recentUserMessages?: string[];
   recentAssistantReplies?: string[];
+  flashCardMode?: boolean;
 }
 
 const legacyHumanServiceCopy = '将会有专门的导师好好倾听你的诉求，放心，预约是免费的。';
@@ -326,7 +327,7 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
     && !analysis.no_more_questions
     && /(?:你都不问|倒是问|可以问)/.test(context.latestUserMessage || '')
     && !/[？?]/.test(reply)) return fallbackReply(analysis, context);
-  if (analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && /[？?]/.test(reply)) {
+  if (!context.flashCardMode && analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && /[？?]/.test(reply)) {
     return fallbackReply(analysis, context);
   }
   if (analysis?.user_intent === 'WANTS_COMFORT' && analysis.no_more_questions) {
@@ -340,7 +341,7 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
   }
   let normalized = reply.replace(/提交后由运营人员在飞书(?:里|中)人工分配导师(?:并)?联系你[。！？!?]?/g, handoffCopyFor(analysis));
   normalized = replaceHandoffCopies(normalized, analysis);
-  if (analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && !/预约.{0,12}免费|真人导师.{0,12}联系|免费预约真人聊聊/.test(normalized)) {
+  if (!context.flashCardMode && analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && !/预约.{0,12}免费|真人导师.{0,12}联系|免费预约真人聊聊/.test(normalized)) {
     const trimmed = normalized.trim().replace(/[。！？!?]+$/g, '');
     normalized = `${trimmed}${trimmed ? '。' : ''}${handoffCopyFor(analysis)}`;
   }

@@ -80,14 +80,15 @@ describe('V2 triage upgrade regressions', () => {
     expect(payload.analysis.no_more_questions).toBe(false);
   });
 
-  it('Stage 3: flash_card triage naturally activates booking guidance once enough turns accumulate without locking chat', async () => {
+  it('Stage 3: flash_card triage preserves warm mentor invitation with question and syncs booking button cleanly', async () => {
     let capturedSystemPrompt = '';
+    const warmMentorReply = '听下来其实挺清晰的——你并不是真的排斥赚钱，而是讨厌被迫迎合的感觉。文字里我们先照见了这层拉扯，想把这股劲真正松开，很适合点下面的免费预约真人聊聊，让公益真人导师一对一陪你理透；如果你还想先在这里多聊两句，我也一直在，你觉得呢？';
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
       capturedSystemPrompt = body.messages?.[0]?.content || '';
       return new Response(JSON.stringify({
         model: 'deepseek-chat',
-        choices: [{ finish_reason: 'stop', message: { content: '这几轮围绕这张牌，你已经看清了这份长期硬扛的消耗。如果想一对一理透，可以点下面的免费预约真人聊聊。' } }],
+        choices: [{ finish_reason: 'stop', message: { content: warmMentorReply } }],
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }));
 
@@ -99,31 +100,67 @@ describe('V2 triage upgrade regressions', () => {
         currentIssueId: 'flash-card-triage',
         mode: 'flash_card',
         flashCard: {
-          id: 'obstacle-05',
-          category: '障碍牌',
-          title: '纠缠与锁链',
-          message: '最沉重的锁链，往往是自己量身定制的。',
-          meaning: '先看见缠住自己的到底是什么。',
+          id: 'high-01',
+          category: '高维牌',
+          title: '破维之眼',
+          message: '逃离镜屋最简单粗暴的方式是击碎镜子。',
+          meaning: '站在更高维度看清眼前反复拉扯的循环。',
         },
         messages: [
-          { role: 'assistant', content: '抽到纠缠与锁链，看看是被什么缠住了？', issueId: 'flash-card-triage' },
-          { role: 'user', content: '工作上总是不敢拒绝同事。', issueId: 'flash-card-triage' },
-          { role: 'assistant', content: '持续大概多久了？', issueId: 'flash-card-triage' },
-          { role: 'user', content: '快一年了，每天都觉得很累。', issueId: 'flash-card-triage' },
-          { role: 'assistant', content: '0到10分的话，消耗大概几分？', issueId: 'flash-card-triage' },
-          { role: 'user', content: '有8分，晚上经常睡不好。', issueId: 'flash-card-triage' },
-          { role: 'assistant', content: '之前试过什么办法调整吗？', issueId: 'flash-card-triage' },
-          { role: 'user', content: '试过硬忍着或者自己看书，但还是卡在里面走不出来。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '抽到破维之眼，看看有什么启发？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '来自我的经济压力，我需要赚钱，但是我的叛逆会影响这块。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '一边是现实压力，一边不想被规训，这种拉扯确实挺累。通常在什么瞬间那股叛逆会冒出来？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '快一年了，每次要迎合别人我就特别烦，晚上都睡不着。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '0到10分的话，这种内耗大概在几分？', issueId: 'flash-card-triage' },
+          { role: 'user', content: '有8分，试过硬忍着还是走不出来。', issueId: 'flash-card-triage' },
+          { role: 'assistant', content: '听起来你其实一直在用叛逆保护自己的边界。', issueId: 'flash-card-triage' },
+          { role: 'user', content: '对，每次一想赚钱就觉得自己在妥协，好矛盾。', issueId: 'flash-card-triage' },
         ],
       }),
     });
 
     const response = await handleApi(request, testEnv);
     expect(response.status).toBe(200);
-    const payload = await response.json() as { analysis: { show_booking_button: boolean; booking_button_text: string } };
-    expect(capturedSystemPrompt).toContain('自然引导预约真人服务');
+    const payload = await response.json() as { reply: string; analysis: { show_booking_button: boolean; booking_button_text: string } };
+    expect(capturedSystemPrompt).toContain('INVITE_READY');
+    expect(payload.reply).toContain('免费预约真人聊聊');
+    expect(payload.reply).not.toContain('眼下最让你在意的是什么');
     expect(payload.analysis.show_booking_button).toBe(true);
     expect(payload.analysis.booking_button_text).toBe('免费预约真人聊聊');
+  });
+
+  it('Stage 3: flash_card keeps booking button hidden when AI chooses to keep exploring without mentioning human booking', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      model: 'deepseek-chat',
+      choices: [{ finish_reason: 'stop', message: { content: '一边要面对经济压力，一边又不想委屈自己的叛逆，这两股劲拉扯着确实很消耗。刚才说到这里，你心里最明显的感觉是什么？' } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+
+    const request = new Request('https://example.test/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: 'flash-card-sync',
+        currentIssueId: 'flash-card-sync',
+        mode: 'flash_card',
+        flashCard: { id: 'high-01', category: '高维牌', title: '破维之眼', message: '跳出镜屋。', meaning: '换维度观察。' },
+        messages: [
+          { role: 'assistant', content: '抽到破维之眼', issueId: 'flash-card-sync' },
+          { role: 'user', content: '我最近经济压力很大', issueId: 'flash-card-sync' },
+          { role: 'assistant', content: '具体卡在哪里呢？', issueId: 'flash-card-sync' },
+          { role: 'user', content: '想赚钱但又很叛逆', issueId: 'flash-card-sync' },
+          { role: 'assistant', content: '持续多久了？', issueId: 'flash-card-sync' },
+          { role: 'user', content: '快一年了，晚上睡不着', issueId: 'flash-card-sync' },
+          { role: 'assistant', content: '挺消耗人的。', issueId: 'flash-card-sync' },
+          { role: 'user', content: '我现在还是觉得很拉扯。', issueId: 'flash-card-sync' },
+        ],
+      }),
+    });
+
+    const response = await handleApi(request, testEnv);
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { reply: string; analysis: { show_booking_button: boolean } };
+    expect(payload.reply).toContain('经济压力');
+    expect(payload.analysis.show_booking_button).toBe(false);
   });
 
   it('Stage 3: flash_card mode still enforces safety override on urgent crisis signals', async () => {
