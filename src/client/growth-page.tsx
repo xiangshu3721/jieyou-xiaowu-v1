@@ -70,7 +70,6 @@ export function GrowthPage() {
   const [loadingLocal, setLoadingLocal] = useState(true);
   const [deepInsight, setDeepInsight] = useState<DeepMirrorInsight | null>(null);
   const [loadingDeep, setLoadingDeep] = useState(false);
-  const [expandedWorry, setExpandedWorry] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, 'ACCURATE' | 'INACCURATE'>>(() => readPatternFeedback());
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
@@ -287,28 +286,19 @@ export function GrowthPage() {
           <article className="mirror-panel">
             <div className="mirror-panel-head">
               <h2>烦恼分布图谱</h2>
-              <span>点击任一项可展开或继续聊</span>
+              <span>按近期倾诉分布呈现</span>
             </div>
             {stats.worryDistribution.length === 0 ? (
               <p className="mirror-muted">聊几句近期的心事后，这里会自动帮你把模糊的烦恼拆成清晰比例。</p>
             ) : (
               <div className="mirror-worry-list">
-                {stats.worryDistribution.map((bucket) => {
-                  const expanded = expandedWorry === bucket.key;
-                  return <div key={bucket.key} className={`mirror-worry-item ${expanded ? 'is-expanded' : ''}`}>
-                    <button type="button" className="mirror-worry-trigger" onClick={() => setExpandedWorry(expanded ? null : bucket.key)}>
-                      <div className="mirror-worry-meta">
-                        <strong>{bucket.label}</strong>
-                        <span>{bucket.percent}% · {bucket.count} 次</span>
-                      </div>
-                      <div className="mirror-bar-track"><i style={{ width: `${Math.max(8, bucket.percent)}%` }} /></div>
-                    </button>
-                    {expanded && <div className="mirror-worry-detail">
-                      {bucket.snippets.length > 0 && <ul>{bucket.snippets.map((snippet, index) => <li key={index}>“{snippet}”</li>)}</ul>}
-                      <button type="button" className="mirror-inline-link" onClick={() => openChatWithFocus(bucket.focusPrompt)}>围绕这个烦恼继续聊 →</button>
-                    </div>}
-                  </div>;
-                })}
+                {stats.worryDistribution.map((bucket) => <div key={bucket.key} className="mirror-worry-item">
+                  <div className="mirror-worry-meta">
+                    <strong>{bucket.label}</strong>
+                    <span>{bucket.percent}% · {bucket.count} 次</span>
+                  </div>
+                  <div className="mirror-bar-track"><i style={{ width: `${Math.max(8, bucket.percent)}%` }} /></div>
+                </div>)}
               </div>
             )}
           </article>
