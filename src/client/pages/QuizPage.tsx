@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { appBaseUrl, appPath } from '../api.js';
-import { Header } from '../components/Header.js';
 import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
 import { readAppRoute } from '../router.js';
 
@@ -51,7 +50,6 @@ export function QuizPage() {
   }
 
   return <div className="app-shell">
-    <Header onHome={() => { location.href = appPath('/'); }} />
     <main className="form-page triage-page">
       {!selectedQuiz && <>
         <div className="page-heading">
