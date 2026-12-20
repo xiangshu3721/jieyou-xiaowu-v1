@@ -6,19 +6,15 @@ import { clearQuizHistory, listQuizHistory, saveTriageDraft, type QuizHistoryEnt
 import { clearGrowthIdentity, getGrowthConsent, getGrowthId, setGrowthConsent } from './growth.js';
 import {
   clearLocalMirrorData,
-  clearLocalWatch,
   computeLocalMirrorStats,
   markMirrorSeen,
   readCachedDeepInsight,
-  readLocalWatch,
   readPatternFeedback,
   saveCachedDeepInsight,
-  saveLocalWatch,
   savePatternFeedback,
   type DeepMirrorInsight,
   type EnergyPoint,
   type InsightPeriod,
-  type LocalWatchItem,
 } from './growth-local.js';
 import { getOrCreateSession, listMessages, type LocalMessage } from './storage.js';
 
@@ -75,7 +71,6 @@ export function GrowthPage() {
   const [loadingDeep, setLoadingDeep] = useState(false);
   const [expandedWorry, setExpandedWorry] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, 'ACCURATE' | 'INACCURATE'>>(() => readPatternFeedback());
-  const [watch, setWatch] = useState<LocalWatchItem | null>(() => readLocalWatch());
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
   const lastFetchedSigRef = useRef('');
@@ -183,18 +178,6 @@ export function GrowthPage() {
     setToast(value === 'ACCURATE' ? '收到，已记住这份照见对你有共鸣。' : '收到，下次更新照见时会换更贴近你的视角。');
   }
 
-  function handleSaveWatch(text: string) {
-    const saved = saveLocalWatch(text);
-    setWatch(saved);
-    setToast('好，这周我们一起轻轻留意它，不需要打卡。');
-  }
-
-  function handleClearWatch() {
-    clearLocalWatch();
-    setWatch(null);
-    setToast('已结束这周的留意方向。');
-  }
-
   function goToBookingWithMirror() {
     const topWorries = stats.worryDistribution.slice(0, 2).map((item) => item.label).join('、');
     const topPattern = deepInsight?.patterns[0]?.title || '';
@@ -213,12 +196,11 @@ export function GrowthPage() {
   }
 
   async function clearMirrorMemory() {
-    if (!confirm('确定清空「最近的我」洞察记录吗？这会清除本地洞察缓存、自测历史与本周留意方向，不会删除你的聊天记录。')) return;
+    if (!confirm('确定清空「最近的我」洞察记录吗？这会清除本地洞察缓存与自测历史，不会删除你的聊天记录。')) return;
     clearLocalMirrorData();
     clearQuizHistory();
     setDeepInsight(null);
     setFeedback({});
-    setWatch(null);
     setQuizHistory([]);
     if (getGrowthConsent()) {
       try {
@@ -440,30 +422,12 @@ export function GrowthPage() {
           </article>
         </section>
 
-        {/* 6. 内在力量 & 本周轻轻留意 & 真人导师出口 */}
+        {/* 6. 内在力量 & 真人导师出口 */}
         {!deepInsight?.safetyPaused && <section className="mirror-bottom-stack">
           {deepInsight?.strength && <article className="mirror-strength-card">
             <span className="watch-label">你已经长出来的力量</span>
             <p>{deepInsight.strength}</p>
           </article>}
-
-          <article className="growth-watch-card">
-            {watch ? <>
-              <div>
-                <span className="watch-label">本周一起轻轻留意</span>
-                <h2>{watch.text}</h2>
-                <small>不需要每天打卡，聊天里遇到相关话题时 AI 会自然轻轻呼应。</small>
-              </div>
-              <button type="button" className="text-button" onClick={handleClearWatch}>结束留意</button>
-            </> : <>
-              <div>
-                <span className="watch-label">给这一周留一个小方向</span>
-                <h2>{deepInsight?.gentleFocus || '当心里再次发紧时，先停 3 秒感受一下自己此刻最需要什么。'}</h2>
-                <p>如果这句话对你有帮助，点击右侧后，接下来的聊天里会偶尔温柔呼应它。</p>
-              </div>
-              <button type="button" className="secondary-button" onClick={() => handleSaveWatch(deepInsight?.gentleFocus || '当心里再次发紧时，先停 3 秒感受一下自己此刻最需要什么。')}>这周一起留意</button>
-            </>}
-          </article>
 
           <article className="mirror-human-card">
             <div>
