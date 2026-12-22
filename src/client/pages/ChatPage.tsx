@@ -502,7 +502,7 @@ export function ChatPage() {
           <div className="chat-options">
             <div className="quick-prompts-heading">
               <div className="chat-action-pills">
-                <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>换一张解忧卡</button>
+                <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
               </div>
               <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
             </div>
