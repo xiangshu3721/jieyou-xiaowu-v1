@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatResponse, ConversationAnalysis, IssueLifecycle } from '../../shared.js';
 import { wantsHumanBooking } from '../../shared.js';
-import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled, secureSpeechUrl } from '../api.js';
+import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled } from '../api.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
 import { ASVA_CARDS, cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
@@ -15,35 +15,6 @@ import { requestSafetyGate } from '../safety-gate.js';
 import { addMessage, clearLocalMessages, createFreshIssue, getOrCreateSession, issueFromAnalysis, listMessages, moveMessageToIssue, saveSessionLifecycle, saveSessionUnderstanding, shouldStartFreshIssueAfterBooking, type LocalMessage, type LocalSession } from '../storage.js';
 
 type SendingPhase = 'listening' | 'replying';
-
-type SpeechRecognitionResultLike = { isFinal: boolean; 0: { transcript: string } };
-type SpeechRecognitionEventLike = { results: ArrayLike<SpeechRecognitionResultLike>; resultIndex?: number };
-type SpeechRecognitionLike = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error?: string }) => void) | null;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
-
-function createSpeechRecognition() {
-  if (typeof window === 'undefined') return null;
-  const browserWindow = window as Window & { SpeechRecognition?: SpeechRecognitionConstructor; webkitSpeechRecognition?: SpeechRecognitionConstructor };
-  const Recognition = browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
-  return Recognition ? new Recognition() : null;
-}
-
-function speechUnavailableMessage() {
-  if (typeof window !== 'undefined' && !window.isSecureContext && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
-    return `语音输入需要 HTTPS，请打开 ${secureSpeechUrl} 后再点击麦克风。`;
-  }
-  return '当前浏览器暂未开放网页语音识别；iPhone 请使用最新版 Safari，并在系统设置中开启 Siri 与听写，也可以点击手机键盘上的麦克风听写。';
-}
 
 function LoadingDots() { return <span className="loading-dots" aria-hidden="true"><i /><i /><i /></span>; }
 
@@ -90,7 +61,6 @@ export function ChatPage() {
   const [scrolled, setScrolled] = useState(false);
   const [revealingAssistantId, setRevealingAssistantId] = useState<string | null>(null);
   const [visibleReplyParts, setVisibleReplyParts] = useState<Record<string, number>>({});
-  const [recording, setRecording] = useState(false);
   const [activeCard, setActiveCard] = useState<AsvaCard | null>(null);
   const [hasUnreadMirror, setHasUnreadMirror] = useState(false);
   const autoDrawHandledRef = useRef(false);
@@ -101,13 +71,6 @@ export function ChatPage() {
   const replyRevealTimerRef = useRef<number | null>(null);
   const replyRevealRunRef = useRef<{ id: string; resolve: () => void } | null>(null);
   const requestAbortRef = useRef<AbortController | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const voiceRequestedRef = useRef(false);
-  const voiceRestartTimerRef = useRef<number | null>(null);
-  const voiceBaseTextRef = useRef('');
-  const voiceSeparatorRef = useRef('');
-  const voiceCommittedTextRef = useRef('');
-  const voiceInterimTextRef = useRef('');
   const messagesRef = useRef<LocalMessage[]>([]);
   const learningConsentRef = useRef(getLearningConsent());
   const [learningConsent, setLearningConsentState] = useState(learningConsentRef.current);
@@ -181,111 +144,6 @@ export function ChatPage() {
       if (mountedRef.current) setError(err instanceof Error ? err.message : '安全检查暂时不可用，请稍后重试');
     } finally {
       bookingGatePendingRef.current = false;
-    }
-  }
-
-  function renderVoiceText() {
-    const transcript = `${voiceCommittedTextRef.current}${voiceInterimTextRef.current}`;
-    const suffix = transcript ? `${voiceSeparatorRef.current}${transcript}` : '';
-    setInput(`${voiceBaseTextRef.current}${suffix}`);
-  }
-
-  function commitVoiceInterim() {
-    if (voiceInterimTextRef.current) {
-      voiceCommittedTextRef.current += voiceInterimTextRef.current;
-      voiceInterimTextRef.current = '';
-      renderVoiceText();
-    }
-  }
-
-  function clearVoiceRestartTimer() {
-    if (voiceRestartTimerRef.current !== null) {
-      window.clearTimeout(voiceRestartTimerRef.current);
-      voiceRestartTimerRef.current = null;
-    }
-  }
-
-  function stopVoiceInput() {
-    voiceRequestedRef.current = false;
-    clearVoiceRestartTimer();
-    const recognition = recognitionRef.current;
-    recognitionRef.current = null;
-    try { recognition?.stop(); } catch { /* The browser may already have ended recognition. */ }
-    commitVoiceInterim();
-    setRecording(false);
-  }
-
-  function scheduleVoiceRestart() {
-    if (!voiceRequestedRef.current || sending || voiceRestartTimerRef.current !== null) return;
-    voiceRestartTimerRef.current = window.setTimeout(() => {
-      voiceRestartTimerRef.current = null;
-      if (voiceRequestedRef.current && !sending) startVoiceRecognition(true);
-    }, 280);
-  }
-
-  function startVoiceRecognition(isRestart = false) {
-    if (!voiceRequestedRef.current || sending) return;
-    const recognition = createSpeechRecognition();
-    if (!recognition) {
-      voiceRequestedRef.current = false;
-      setRecording(false);
-      setError(speechUnavailableMessage());
-      return;
-    }
-    let fatalError = false;
-    let processedResultCount = 0;
-    recognition.lang = 'zh-CN';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.onstart = () => { setError(''); setRecording(true); };
-    recognition.onresult = (event) => {
-      let interimText = '';
-      const resultIndex = Math.min(event.resultIndex ?? processedResultCount, event.results.length);
-      for (let index = resultIndex; index < event.results.length; index += 1) {
-        const result = event.results[index];
-        if (!result) continue;
-        if (result.isFinal) voiceCommittedTextRef.current += result[0].transcript;
-        else interimText += result[0].transcript;
-      }
-      processedResultCount = event.results.length;
-      voiceInterimTextRef.current = interimText;
-      renderVoiceText();
-    };
-    recognition.onerror = (event) => {
-      const errorCode = event.error || '';
-      if (errorCode === 'not-allowed' || errorCode === 'service-not-allowed' || errorCode === 'audio-capture' || errorCode === 'network') {
-        fatalError = true;
-        voiceRequestedRef.current = false;
-        clearVoiceRestartTimer();
-        setError(errorCode === 'not-allowed' || errorCode === 'service-not-allowed'
-          ? (window.isSecureContext ? '麦克风或语音识别权限未开启，请在浏览器设置中允许本网站使用麦克风。' : speechUnavailableMessage())
-          : '语音识别暂时不可用，请检查麦克风权限和网络后重试。');
-      } else if (errorCode !== 'aborted' && errorCode !== 'no-speech') {
-        setError('语音识别暂时中断，正在尝试继续听写。');
-      }
-    };
-    recognition.onend = () => {
-      commitVoiceInterim();
-      if (recognitionRef.current === recognition) recognitionRef.current = null;
-      if (voiceRequestedRef.current && !fatalError && !sending) {
-        setRecording(true);
-        scheduleVoiceRestart();
-      } else {
-        setRecording(false);
-      }
-    };
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      recognitionRef.current = null;
-      if (isRestart) {
-        scheduleVoiceRestart();
-      } else {
-        voiceRequestedRef.current = false;
-        setRecording(false);
-        setError(speechUnavailableMessage());
-      }
     }
   }
 
@@ -378,9 +236,6 @@ export function ChatPage() {
       requestAbortRef.current?.abort();
       requestAbortRef.current = null;
       cancelReplyReveal();
-      voiceRequestedRef.current = false;
-      clearVoiceRestartTimer();
-      try { recognitionRef.current?.stop(); } catch { /* The browser may already have ended recognition. */ }
     };
   }, []);
 
@@ -411,23 +266,6 @@ export function ChatPage() {
     return () => window.removeEventListener('pagehide', finalizeOperations);
   }, []);
 
-  function toggleVoiceInput() {
-    if (sending) return;
-    if (recording || voiceRequestedRef.current) {
-      stopVoiceInput();
-      return;
-    }
-    const baseText = input.trim();
-    const separator = baseText && !/[，。！？；：,.!?;:\s]$/.test(baseText) ? ' ' : '';
-    voiceBaseTextRef.current = baseText;
-    voiceSeparatorRef.current = separator;
-    voiceCommittedTextRef.current = '';
-    voiceInterimTextRef.current = '';
-    voiceRequestedRef.current = true;
-    clearVoiceRestartTimer();
-    startVoiceRecognition();
-  }
-
   async function performDrawCard(targetSession: LocalSession | null = session) {
     if (!targetSession || sending) return;
     followReplyRef.current = true;
@@ -452,7 +290,6 @@ export function ChatPage() {
     const content = input.trim();
     if (!content || !session || sending || !activeCard) return;
     followReplyRef.current = true;
-    stopVoiceInput();
     if (wantsHumanBooking(content)) {
       setInput(''); setError(''); setSending(true); setSendingPhase('listening');
       try {
@@ -672,7 +509,7 @@ export function ChatPage() {
           </div>
           <section className="composer-card">
             <textarea id="chat-input" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={`围绕「${activeCard.title}」说说你此刻的感受或烦恼…`} rows={3} />
-            <div className="composer-bottom"><span className="composer-plus" aria-hidden="true">+</span><div className="composer-actions"><button type="button" className={`voice-button ${recording ? 'is-recording' : ''}`} disabled={sending} onClick={toggleVoiceInput} aria-label={recording ? '停止语音输入' : '开始语音输入'} title={recording ? '停止语音输入' : '语音转文字'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 19v3M8 22h8" /></svg></button><button type="button" className="send-circle" disabled={!input.trim() || sending} onClick={() => void send()} aria-label="发送">↑</button></div></div>
+            <div className="composer-bottom"><span className="composer-plus" aria-hidden="true">+</span><div className="composer-actions"><button type="button" className="send-circle" disabled={!input.trim() || sending} onClick={() => void send()} aria-label="发送">↑</button></div></div>
           </section>
         </>}
         <div className="chat-footer"><button disabled={sending} onClick={() => void clearCurrentConversation()}>清空本次对话</button><div className="chat-footer-meta"><span>对话仅保存在当前浏览器</span></div></div>
