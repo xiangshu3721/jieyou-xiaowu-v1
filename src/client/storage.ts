@@ -3,6 +3,13 @@ import { validatedReplyParts } from './reply-parts.js';
 
 export type LocalRole = 'user' | 'assistant';
 
+export interface LocalCardAttachment {
+  id: string;
+  category: string;
+  title: string;
+  image?: string;
+}
+
 export interface LocalMessage {
   id: string;
   sessionId: string;
@@ -13,6 +20,7 @@ export interface LocalMessage {
   bookingCta?: boolean;
   /** Presentation-only subdivisions of this single assistant turn. */
   replyParts?: string[];
+  card?: LocalCardAttachment;
 }
 
 export interface LocalSession {
@@ -173,13 +181,13 @@ export async function listMessages(sessionId = SINGLE_SESSION_ID) {
   return normalized.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export async function addMessage(sessionId: string, role: LocalRole, content: string, issueId?: string, options: { bookingCta?: boolean; replyParts?: string[] } = {}) {
+export async function addMessage(sessionId: string, role: LocalRole, content: string, issueId?: string, options: { bookingCta?: boolean; replyParts?: string[]; card?: LocalCardAttachment } = {}) {
   const now = new Date().toISOString();
   const session = await getSession(sessionId);
   // Presentation data must describe, never replace, the canonical turn.
   // Runtime API/IndexedDB values are untrusted even when TypeScript says string[].
   const replyParts = role === 'assistant' ? validatedReplyParts(content, options.replyParts) : undefined;
-  const message: LocalMessage = { id: id(), sessionId, role, content, createdAt: now, issueId: issueId || session?.currentIssueId || 'issue-legacy', ...(options.bookingCta === undefined ? {} : { bookingCta: options.bookingCta }), ...(replyParts?.length ? { replyParts } : {}) };
+  const message: LocalMessage = { id: id(), sessionId, role, content, createdAt: now, issueId: issueId || session?.currentIssueId || 'issue-legacy', ...(options.bookingCta === undefined ? {} : { bookingCta: options.bookingCta }), ...(replyParts?.length ? { replyParts } : {}), ...(options.card ? { card: options.card } : {}) };
   const db = await openDb();
   const transaction = db.transaction(['messages', 'sessions'], 'readwrite');
   transaction.objectStore('messages').put(message);

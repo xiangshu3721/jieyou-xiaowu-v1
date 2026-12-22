@@ -12,6 +12,7 @@ function readRuleFile(name: string) {
 const files = {
   system: 'system-prompt.md',
   conversation: 'conversation-rules.md',
+  mirrorCard: 'mirror-card-rules.md',
   taxonomy: 'issue-taxonomy.md',
   routing: 'routing-rules.md',
   safety: 'safety-rules.md',
@@ -22,10 +23,12 @@ const files = {
   reviewer: 'conversation-reviewer.md',
   growthEvent: 'growth-event-extractor.md',
   growthInsight: 'growth-insight.md',
+  growthLocalMirror: 'growth-local-mirror.md',
 };
 
 export const prompts = {
   chat: [files.system, files.conversation, files.naturalness, files.issueLifecycle, files.taxonomy, files.routing, files.safety, files.assessment].map(readRuleFile).join('\n\n'),
+  mirrorCard: readRuleFile(files.mirrorCard),
   classifier: readRuleFile(files.taxonomy),
   router: readRuleFile(files.routing),
   safety: readRuleFile(files.safety),
@@ -33,6 +36,7 @@ export const prompts = {
   reviewer: readRuleFile(files.reviewer),
   growthEvent: readRuleFile(files.growthEvent),
   growthInsight: readRuleFile(files.growthInsight),
+  growthLocalMirror: readRuleFile(files.growthLocalMirror),
 };
 
 export const promptMetadata = {

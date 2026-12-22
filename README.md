@@ -39,3 +39,10 @@ npm run e2e:real
 飞书字段、权限和真实联调步骤见 [docs/FEISHU.md](docs/FEISHU.md)。完整案例和验收标准见 [docs/TESTING.md](docs/TESTING.md)。
 
 AI 规则独立位于 `ai/`：系统提示、对话规则、主题分类、导诊、安全、预约摘要、固定案例和变更记录分别管理，版本由 `PROMPT_VERSION` 管理。修改规则后先运行固定测试，再使用 `/dev` 的真实模型固定案例回归。
+
+## 目录结构
+
+- `src/client/`：前端 H5 应用，入口为 `main.tsx`，API 客户端位于 `api.ts`，页面位于 `pages/`（`HomePage`、`ChatPage`、`BookingPage`、`ResultPage`、`DevPage`、`LearningPage`），公共组件位于 `components/`。
+- `worker/`：统一后端 Web Fetch 运行时内核（`core.ts`、`handler.ts`、`env.ts`、`http-utils.ts`），外部服务客户端位于 `clients/`（`deepseek.ts`、`feishu.ts`），业务路由按域拆分在 `routes/`（`chat.ts`、`appointments.ts`、`operations.ts`、`dev.ts`、`growth.ts`、`learning.ts`）。
+- `server/`：领域引擎与本地开发适配器：`http.ts` 为薄 Node 适配器直接复用 `worker/core.ts`；规则引擎拆分在 `rules/`（`safety.ts`、`intent.ts`、`understanding.ts`、`analyze.ts`）；模型输出解析与回复规范化拆分在 `structured/`（`parser.ts`、`normalizer.ts`）。
+- `cloudbase/`：腾讯云 CloudBase 云函数入口（`web-entry.ts` / `api-entry.ts`），直接复用 `worker/handler.ts`。

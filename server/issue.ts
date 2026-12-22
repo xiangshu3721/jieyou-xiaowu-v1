@@ -122,7 +122,7 @@ function previousIssueReference(
   history: ChatMessage[],
   knownIssues: IssueRequestContext[],
 ): { issueId?: string; lookup?: 'AMBIGUOUS' | 'NOT_FOUND'; sealed?: boolean } | null {
-  if (!/(?:回到|聊回|说回|再说回|回过头|重新聊|接着之前|接着刚才|继续之前|继续上次|之前(?:聊|说|提|那个|的)|上次(?:聊|说|提|那个|的))/.test(message)) return null;
+  if (!/(?:回到|聊回|说回|再说回|回过头|重新聊|接着之前|接着刚才|继续之前|继续上次|之前(?:聊过|聊的|说过|提过|咱们聊|我们聊|那个(?:话题|问题|事|困扰))|上次(?:聊过|聊的|说过|提过|咱们聊|我们聊|那个(?:话题|问题|事|困扰)))/.test(message)) return null;
 
   const previous = new Map<string, { lastIndex: number; tags: Set<TopicCode> }>();
   for (const [index, item] of history.entries()) {

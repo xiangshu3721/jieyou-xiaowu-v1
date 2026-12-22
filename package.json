@@ -17,8 +17,6 @@
     "e2e:check": "node --import tsx scripts/e2e-check.ts",
     "e2e:real": "node --import tsx scripts/e2e-real.ts",
     "eval:mentor": "node --import tsx scripts/eval-mature-mentor.ts",
-    "cf:dev": "wrangler dev",
-    "cf:deploy": "vite build --mode cloudflare && wrangler deploy",
     "build:cloudbase": "vite build && node scripts/build-cloudbase-function.mjs",
     "build:pages": "vite build --mode pages && node scripts/prepare-pages.mjs",
     "deploy:cloudbase": "npm run build:cloudbase && node scripts/deploy-cloudbase.mjs",
@@ -30,8 +28,6 @@
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.62.2",
-    "@cloudflare/workers-types": "^5.20260930.2",
     "@types/node": "^20.19.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -40,7 +36,6 @@
     "tsx": "^4.19.3",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
-    "vitest": "^3.1.4",
-    "wrangler": "^4.144.0"
+    "vitest": "^3.1.4"
   }
 }
