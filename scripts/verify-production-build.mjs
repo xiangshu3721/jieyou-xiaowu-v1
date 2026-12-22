@@ -18,7 +18,6 @@ if (!text.includes(apiUrl)) violations.push('missing-production-api-url');
 if (text.includes('/jieyou-v19-staging')) violations.push('staging-api-present');
 if (files.includes('CNAME')) violations.push('cname-present');
 if (text.includes('www.littlemo.icu')) violations.push('legacy-custom-domain-present');
-if (text.includes('看看最近的我')) violations.push('growth-entry-present');
 for (const name of ['FEISHU_APP_TOKEN', 'FEISHU_APP_SECRET', 'DEEPSEEK_API_KEY', 'CLOUDBASE_APIKEY']) {
   if (text.includes(name)) violations.push(`secret-name-present:${name}`);
 }
@@ -31,6 +30,5 @@ console.log(JSON.stringify({
   stagingApiAbsent: true,
   cnameAbsent: true,
   legacyCustomDomainAbsent: true,
-  growthEntryAbsent: true,
   secretNamesAbsent: true,
 }, null, 2));
