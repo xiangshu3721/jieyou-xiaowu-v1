@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseIssueContext, resolveCurrentIssue } from '../server/issue.js';
+import { summarizeOperations, type OperationsFunnelEvent, type OperationsStore } from '../server/operations-analytics.js';
 import { analyzeConversation } from '../server/rules.js';
 import { normalizeUserReply } from '../server/structured.js';
 import { handleApi, type WorkerEnv } from './handler.js';
@@ -264,5 +265,60 @@ describe('V2 triage upgrade regressions', () => {
     expect(payload.insight.safetyPaused).toBe(true);
     expect(payload.insight.patterns).toHaveLength(0);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('Operations V2 funnel endpoint records anonymous hashed events and summarizes them in overview', async () => {
+    const recorded: OperationsFunnelEvent[] = [];
+    const memoryStore: OperationsStore = {
+      async recordChatSession() {},
+      async recordBookingSuccess() {},
+      async recordFunnelEvent(event) { recorded.push(event); },
+      async overview(range) {
+        return summarizeOperations({ range, sessions: [], bookings: [], funnelEvents: recorded });
+      },
+    };
+    const opsEnv: WorkerEnv = {
+      ...testEnv,
+      OPERATIONS_ENABLED: 'true',
+      OPERATIONS_API_TOKEN: 'ops-secret-token',
+      OPERATIONS_HASH_SECRET: 'ops-hash-secret',
+    };
+
+    const nowIso = new Date().toISOString();
+    const postEvent = (eventType: string, visitorId = 'visitor_1234567890abcdef', sessionId = 'session_1234567890abcdef') =>
+      handleApi(new Request('https://example.test/api/operations/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          operationsAnalytics: { visitorId, sessionId },
+          eventType,
+          occurredAt: nowIso,
+        }),
+      }), opsEnv, { operationsStore: memoryStore });
+
+    expect((await postEvent('CARD_DRAWN')).status).toBe(204);
+    expect((await postEvent('QUIZ_COMPLETED')).status).toBe(204);
+    expect((await postEvent('MIRROR_VIEWED')).status).toBe(204);
+    expect((await postEvent('BOOKING_CTA_SHOWN')).status).toBe(204);
+    expect((await postEvent('BOOKING_CTA_CLICKED')).status).toBe(204);
+    expect((await postEvent('INVALID_EVENT')).status).toBe(400);
+
+    expect(recorded).toHaveLength(5);
+    expect(recorded[0].visitor_hash.startsWith('ops_')).toBe(true);
+    expect(recorded[0].visitor_hash).not.toContain('visitor_1234567890abcdef');
+
+    const overviewRes = await handleApi(new Request('https://example.test/api/admin/operations/overview?range=7d', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ops-secret-token' },
+    }), opsEnv, { operationsStore: memoryStore });
+    expect(overviewRes.status).toBe(200);
+    const overview = await overviewRes.json() as { funnel?: Record<string, number> };
+    expect(overview.funnel).toEqual({
+      card_drawn_visitors: 1,
+      quiz_completed_visitors: 1,
+      mirror_viewed_visitors: 1,
+      booking_cta_shown_visitors: 1,
+      booking_cta_clicked_visitors: 1,
+    });
   });
 });

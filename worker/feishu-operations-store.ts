@@ -1,5 +1,5 @@
 import {
-  summarizeOperations, type OperationsBookingSuccess, type OperationsChatSession, type OperationsOverview, type OperationsRange, type OperationsStore,
+  summarizeOperations, validFunnelEventType, type OperationsBookingSuccess, type OperationsChatSession, type OperationsFunnelEvent, type OperationsFunnelEventType, type OperationsOverview, type OperationsRange, type OperationsStore,
 } from '../server/operations-analytics.js';
 
 export const operationsFields = {
@@ -94,6 +94,33 @@ function sessionFields(input: OperationsChatSession): BitableFields {
   };
 }
 
+const FUNNEL_TYPE_PREFIX = 'FUNNEL_';
+
+function funnelFromRecord(record: BitableRecord): OperationsFunnelEvent | null {
+  const fields = record.fields;
+  const rawType = text(fields[operationsFields.type]);
+  if (!rawType.startsWith(FUNNEL_TYPE_PREFIX)) return null;
+  const eventType = rawType.slice(FUNNEL_TYPE_PREFIX.length);
+  if (!validFunnelEventType(eventType)) return null;
+  const eventKey = text(fields[operationsFields.uniqueKey]);
+  const visitorHash = text(fields[operationsFields.visitorHash]);
+  const sessionHash = text(fields[operationsFields.sessionHash]);
+  const occurredAt = isoFromMilliseconds(fields[operationsFields.lastInteractionAt]);
+  return eventKey && visitorHash && sessionHash && occurredAt
+    ? { event_key: eventKey, event_type: eventType, visitor_hash: visitorHash, session_hash: sessionHash, occurred_at: occurredAt }
+    : null;
+}
+
+function funnelFields(input: OperationsFunnelEvent): BitableFields {
+  return {
+    [operationsFields.type]: `${FUNNEL_TYPE_PREFIX}${input.event_type}`,
+    [operationsFields.visitorHash]: input.visitor_hash,
+    [operationsFields.sessionHash]: input.session_hash,
+    [operationsFields.uniqueKey]: input.event_key,
+    [operationsFields.lastInteractionAt]: isoMilliseconds(input.occurred_at),
+  };
+}
+
 function bookingFields(input: OperationsBookingSuccess): BitableFields {
   return {
     [operationsFields.type]: 'BOOKING_SUCCESS',
@@ -178,9 +205,27 @@ export class FeishuOperationsStore implements OperationsStore {
     });
   }
 
+  async recordFunnelEvent(input: OperationsFunnelEvent) {
+    await this.serial(input.event_key, async () => {
+      if ((await this.recordsForKey(input.event_key)).some((record) => funnelFromRecord(record))) return;
+      try {
+        await this.api.createRecord({ fields: funnelFields(input), clientToken: idempotencyToken(input.event_key) });
+      } catch (error) {
+        if ((await this.recordsForKey(input.event_key)).some((record) => funnelFromRecord(record))) return;
+        throw error;
+      }
+    });
+  }
+
   async overview(range: OperationsRange): Promise<OperationsOverview> {
     const sessions = (await this.listAll(all(equals(operationsFields.type, 'CHAT_SESSION'), between(operationsFields.lastInteractionAt, range.start_at, range.end_at)))).map(sessionFromRecord).filter((item): item is OperationsChatSession => Boolean(item));
     const bookings = (await this.listAll(all(equals(operationsFields.type, 'BOOKING_SUCCESS'), between(operationsFields.bookingSuccessAt, range.start_at, range.end_at)))).map(bookingFromRecord).filter((item): item is OperationsBookingSuccess => Boolean(item));
-    return summarizeOperations({ range, sessions, bookings });
+    const funnelTypes: OperationsFunnelEventType[] = ['CARD_DRAWN', 'QUIZ_COMPLETED', 'MIRROR_VIEWED', 'BOOKING_CTA_SHOWN', 'BOOKING_CTA_CLICKED'];
+    let funnelEvents: OperationsFunnelEvent[] = [];
+    try {
+      const funnelTypeFilter = `OR(${funnelTypes.map((type) => equals(operationsFields.type, `${FUNNEL_TYPE_PREFIX}${type}`)).join(',')})`;
+      funnelEvents = (await this.listAll(all(funnelTypeFilter, between(operationsFields.lastInteractionAt, range.start_at, range.end_at)))).map(funnelFromRecord).filter((item): item is OperationsFunnelEvent => Boolean(item));
+    } catch { /* Funnel queries must never break core operations overview. */ }
+    return summarizeOperations({ range, sessions, bookings, funnelEvents });
   }
 }

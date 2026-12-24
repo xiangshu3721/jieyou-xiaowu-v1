@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GrowthEvent, GrowthSnapshot, GrowthWatchItem } from '../shared.js';
-import { api, appPath } from './api.js';
+import { api, apiBaseUrl, appPath } from './api.js';
 import { BottomTabBar } from './components/BottomTabBar.js';
 import { cardImageUrl } from './data/cards.js';
-import { clearQuizHistory, listQuizHistory, saveTriageDraft, type QuizHistoryEntry } from './data/quizzes.js';
+import { clearQuizHistory, listQuizHistory, saveBookingAttribution, saveTriageDraft, type QuizHistoryEntry } from './data/quizzes.js';
 import { clearGrowthIdentity, getGrowthConsent, getGrowthId, setGrowthConsent } from './growth.js';
+import { trackOperationsFunnelEvent } from './operations-analytics.js';
 import {
   clearLocalMirrorData,
   computeLocalMirrorStats,
@@ -101,6 +102,7 @@ export function GrowthPage() {
   useEffect(() => {
     if (!loadingLocal && stats.stage !== 'empty') {
       markMirrorSeen(stats.messageSignature);
+      trackOperationsFunnelEvent(apiBaseUrl, 'MIRROR_VIEWED');
     }
   }, [loadingLocal, stats.stage, stats.messageSignature]);
 
@@ -179,6 +181,12 @@ export function GrowthPage() {
   }
 
   function goToBookingWithMirror() {
+    const latestCard = stats.cardResonance.recentCards[0];
+    saveBookingAttribution({
+      source: '最近的我',
+      cardLabel: latestCard ? `${latestCard.category}·${latestCard.title}` : undefined,
+    });
+    trackOperationsFunnelEvent(apiBaseUrl, 'BOOKING_CTA_CLICKED');
     const topWorries = stats.worryDistribution.slice(0, 2).map((item) => item.label).join('、');
     const topPattern = deepInsight?.patterns[0]?.title || '';
     const summary = [

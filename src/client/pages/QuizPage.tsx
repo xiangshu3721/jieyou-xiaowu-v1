@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { appBaseUrl, appPath } from '../api.js';
+import { apiBaseUrl, appBaseUrl, appPath } from '../api.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
-import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, recordQuizHistory, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
+import { evaluateQuiz, getQuizById, LIGHT_QUIZZES, recordQuizHistory, saveBookingAttribution, saveTriageDraft, type QuizDefinition, type QuizResult } from '../data/quizzes.js';
+import { trackOperationsFunnelEvent } from '../operations-analytics.js';
 import { readAppRoute } from '../router.js';
 
 export function QuizPage() {
@@ -26,6 +27,7 @@ export function QuizPage() {
     if (step + 1 >= selectedQuiz.questions.length) {
       const evaluated = evaluateQuiz(selectedQuiz.id, nextAnswers);
       recordQuizHistory(evaluated);
+      trackOperationsFunnelEvent(apiBaseUrl, 'QUIZ_COMPLETED');
       setResult(evaluated);
     } else {
       setStep(step + 1);
@@ -33,6 +35,11 @@ export function QuizPage() {
   }
 
   function goToBookingWithResult(quizResult: QuizResult) {
+    saveBookingAttribution({
+      source: '3分钟自测',
+      quizLabel: `${quizResult.quizTitle}（${quizResult.levelLabel}）`,
+    });
+    trackOperationsFunnelEvent(apiBaseUrl, 'BOOKING_CTA_CLICKED');
     saveTriageDraft({
       source: 'quiz',
       label: `${quizResult.quizTitle}（${quizResult.levelLabel}）`,

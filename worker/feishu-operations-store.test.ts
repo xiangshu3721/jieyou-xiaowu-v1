@@ -65,12 +65,14 @@ describe('Feishu operations store', () => {
     };
     const overview = await new FeishuOperationsStore(api).overview(operationsRange('7d', new Date('2026-11-30T12:00:00+08:00')));
     expect(overview.metrics).toMatchObject({ active_anonymous_visitors: 2, valid_chat_sessions: 2, chat_attributed_booking_visitors: 1, human_booking_conversion_rate: 50 });
-    expect(pages).toHaveLength(3);
+    expect(pages).toHaveLength(4);
     expect(pages[0]).toContain('最后互动时间');
     expect(pages[0]).toContain('TODATE("2026-11-24")');
     expect(pages[0]).toContain('TODATE("2026-12-01")');
     expect(pages[2]).toContain('预约成功时间');
     expect(pages[2]).toContain('TODATE("2026-11-24")');
+    expect(pages[3]).toContain('FUNNEL_CARD_DRAWN');
+    expect(pages[3]).toContain('最后互动时间');
   });
 
   it('parses Feishu numeric strings and aggregates one real-shaped session', async () => {

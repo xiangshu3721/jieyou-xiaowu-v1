@@ -28,11 +28,34 @@ export interface OperationsChatSession {
   primary_topic: TopicCode | null;
 }
 
+export type OperationsFunnelEventType =
+  | 'CARD_DRAWN'
+  | 'QUIZ_COMPLETED'
+  | 'MIRROR_VIEWED'
+  | 'BOOKING_CTA_SHOWN'
+  | 'BOOKING_CTA_CLICKED';
+
+export interface OperationsFunnelEvent {
+  event_key: string;
+  event_type: OperationsFunnelEventType;
+  visitor_hash: string;
+  session_hash: string;
+  occurred_at: string;
+}
+
 export interface OperationsBookingSuccess {
   booking_hash: string;
   visitor_hash: string;
   session_hash: string;
   occurred_at: string;
+}
+
+export interface OperationsFunnelSummary {
+  card_drawn_visitors: number;
+  quiz_completed_visitors: number;
+  mirror_viewed_visitors: number;
+  booking_cta_shown_visitors: number;
+  booking_cta_clicked_visitors: number;
 }
 
 export interface OperationsOverview {
@@ -54,12 +77,22 @@ export interface OperationsOverview {
     returning_visitors: number;
     primary_concern_categories: Array<{ code: TopicCode; sessions: number; share: number }>;
   };
+  funnel?: OperationsFunnelSummary;
 }
 
 export interface OperationsStore {
   recordChatSession(input: OperationsChatSession): Promise<void>;
   recordBookingSuccess(input: OperationsBookingSuccess): Promise<void>;
+  recordFunnelEvent?(input: OperationsFunnelEvent): Promise<void>;
   overview(range: OperationsRange): Promise<OperationsOverview>;
+}
+
+const funnelEventTypes = new Set<OperationsFunnelEventType>([
+  'CARD_DRAWN', 'QUIZ_COMPLETED', 'MIRROR_VIEWED', 'BOOKING_CTA_SHOWN', 'BOOKING_CTA_CLICKED',
+]);
+
+export function validFunnelEventType(value: unknown): value is OperationsFunnelEventType {
+  return typeof value === 'string' && funnelEventTypes.has(value as OperationsFunnelEventType);
 }
 
 const topicCodes = new Set<TopicCode>([
@@ -126,6 +159,7 @@ export function summarizeOperations(input: {
   range: OperationsRange;
   sessions: OperationsChatSession[];
   bookings: OperationsBookingSuccess[];
+  funnelEvents?: OperationsFunnelEvent[];
   now?: Date;
 }): OperationsOverview {
   const start = Date.parse(input.range.start_at);
@@ -171,5 +205,23 @@ export function summarizeOperations(input: {
       }).length,
       primary_concern_categories: [...categories.entries()].filter(([, count]) => count >= CATEGORY_PRIVACY_MINIMUM).map(([code, count]) => ({ code, sessions: count, share: sessions.length ? Number((count / sessions.length * 100).toFixed(2)) : 0 })).sort((a, b) => b.sessions - a.sessions),
     },
+    ...(input.funnelEvents ? {
+      funnel: (() => {
+        const seenKeys = new Set<string>();
+        const events = input.funnelEvents.filter((event) => {
+          if (seenKeys.has(event.event_key) || !inRange(event.occurred_at)) return false;
+          seenKeys.add(event.event_key);
+          return true;
+        });
+        const uniqueVisitors = (type: OperationsFunnelEventType) => new Set(events.filter((event) => event.event_type === type).map((event) => event.visitor_hash)).size;
+        return {
+          card_drawn_visitors: uniqueVisitors('CARD_DRAWN'),
+          quiz_completed_visitors: uniqueVisitors('QUIZ_COMPLETED'),
+          mirror_viewed_visitors: uniqueVisitors('MIRROR_VIEWED'),
+          booking_cta_shown_visitors: uniqueVisitors('BOOKING_CTA_SHOWN'),
+          booking_cta_clicked_visitors: uniqueVisitors('BOOKING_CTA_CLICKED'),
+        };
+      })(),
+    } : {}),
   };
 }

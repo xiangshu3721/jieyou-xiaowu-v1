@@ -11,7 +11,7 @@ import {
   submitAppointmentWithRecovery,
   type AppointmentResponse,
 } from '../api.js';
-import { clearTriageDraft, readTriageDraft } from '../data/quizzes.js';
+import { clearBookingAttribution, clearTriageDraft, formatBookingConcernWithAttribution, readBookingAttribution, readTriageDraft, type BookingAttribution } from '../data/quizzes.js';
 import { getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent } from '../learning.js';
 import { operationsIdentity, sendOperationsBooking } from '../operations-analytics.js';
 import { requestSafetyGate } from '../safety-gate.js';
@@ -143,14 +143,26 @@ export function BookingPage() {
         location.href = appPath(`/booking/result?requestId=${encodeURIComponent(requestId)}`);
       };
 
+      const lastCardMessage = [...messages].reverse().find((item) => item.card?.title);
+      const baseAttribution = readBookingAttribution();
+      const effectiveAttribution: BookingAttribution | null = baseAttribution || (lastCardMessage?.card?.title ? {
+        source: '聊天直达',
+        cardLabel: `${lastCardMessage.card.category}·${lastCardMessage.card.title}`,
+        updatedAt: new Date().toISOString(),
+      } : null);
+      if (effectiveAttribution && !effectiveAttribution.cardLabel && lastCardMessage?.card?.title) {
+        effectiveAttribution.cardLabel = `${lastCardMessage.card.category}·${lastCardMessage.card.title}`;
+      }
+      const attributedConcern = formatBookingConcernWithAttribution(summary, effectiveAttribution);
       const operationsAnalytics = operationsIdentity();
       const recovery = await submitAppointmentWithRecovery(
         () => api<AppointmentResponse>('/api/appointments', {
           method: 'POST',
-          body: JSON.stringify({ requestId, nickname, contact, concern: summary, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })), operationsAnalytics }),
+          body: JSON.stringify({ requestId, nickname, contact, concern: attributedConcern, desiredHelp, consent, issueId: currentIssueId, bookingCaseId, messages: messages.map((message) => ({ id: message.id, role: message.role, content: message.content, issueId: message.issueId, createdAt: message.createdAt })), operationsAnalytics }),
         }),
         () => readAppointmentStatus(requestId),
         async (result) => {
+          clearBookingAttribution();
           await finalizeRemoteSubmission(result);
           if (typeof result.operationsBookingReceipt === 'string') void sendOperationsBooking(apiBaseUrl, operationsAnalytics, requestId, result.operationsBookingReceipt);
         },
