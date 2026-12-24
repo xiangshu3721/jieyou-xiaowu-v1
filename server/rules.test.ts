@@ -663,7 +663,7 @@ describe('解忧小屋智能导诊规则', () => {
     expect(analysis.handoff_mode).toBe('DIRECT_HANDOFF');
     expect(analysis.minimum_sufficient_judgment).toBe(false);
     expect(analysis.show_booking_button).toBe(true);
-    expect(analysis.booking_button_text).toBe('免费预约真人聊聊');
+    expect(analysis.booking_button_text).toBe('预约真人聊聊');
     expect(analysis.ask_question).toBe(false);
     expect(analysis.no_more_questions).toBe(true);
   });

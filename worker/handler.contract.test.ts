@@ -1814,7 +1814,8 @@ describe('worker handler API 契约', () => {
     const directBody = await json(directResponse);
     expect(directResponse.status).toBe(200);
     expect(directBody).toMatchObject({ model: 'deepseek-chat' });
-    expect(directBody.reply).toContain('免费预约真人聊聊');
+    expect(directBody.reply).toContain('预约真人聊聊');
+    expect(directBody.reply).not.toContain('免费');
     expect(directBody.reply).not.toMatch(/[？?]/);
     expect(directBody.analysis).toEqual(expect.objectContaining({
       handoff_mode: 'DIRECT_HANDOFF',
@@ -1837,7 +1838,8 @@ describe('worker handler API 契约', () => {
     const quickBody = await json(quickResponse);
     expect(quickResponse.status).toBe(200);
     expect(quickBody.reply).toMatch(/睡眠|工作/);
-    expect(quickBody.reply).toContain('免费预约真人聊聊');
+    expect(quickBody.reply).toContain('预约真人聊聊');
+    expect(quickBody.reply).not.toContain('免费');
     expect(quickBody.reply).not.toMatch(/[？?]/);
     expect(quickBody.analysis).toEqual(expect.objectContaining({
       handoff_mode: 'QUICK_HANDOFF',

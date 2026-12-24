@@ -17,14 +17,14 @@ const legacyHumanServiceCopies = [
   '这件事牵动的地方不少，找一个真正的人一起梳理，可能会更轻松一些。你可以先预约，服务是免费的，之后会有真人导师联系你，希望能陪你分担一点压力。',
 ];
 const directHandoffCopies = [
-  '可以，下面有“免费预约真人聊聊”的入口，预约是免费的。提交后会由真人联系你，陪你把这件事继续聊下去。',
-  '可以按你的想法来，直接点下面的“免费预约真人聊聊”就好，之后会有真人联系你。',
-  '好，下面就是“免费预约真人聊聊”的入口。提交后会由真人和你一对一聊聊当前这件事。',
+  '可以，下面有“预约真人聊聊”的入口。提交后会由真人联系你，陪你把这件事继续聊下去。',
+  '可以按你的想法来，直接点下面的“预约真人聊聊”就好，之后会有真人联系你。',
+  '好，下面就是“预约真人聊聊”的入口。提交后会由真人和你一对一聊聊当前这件事。',
 ];
 const quickHandoffTemplates = [
-  (reason: string) => `${reason}下面有“免费预约真人聊聊”的入口，是否预约由你自己决定。`,
-  (reason: string) => `${reason}如果你愿意，可以点下面的“免费预约真人聊聊”，提交后会由真人联系你。`,
-  (reason: string) => `${reason}你可以点下面的“免费预约真人聊聊”，把这部分带到一次真人沟通里。`,
+  (reason: string) => `${reason}下面有“预约真人聊聊”的入口，是否预约由你自己决定。`,
+  (reason: string) => `${reason}如果你愿意，可以点下面的“预约真人聊聊”，提交后会由真人联系你。`,
+  (reason: string) => `${reason}你可以点下面的“预约真人聊聊”，把这部分带到一次真人沟通里。`,
 ];
 
 const listeningFallbackReply = '我先听着，也接住你刚才说的这部分。你可以按自己的节奏继续说，不必急着回答问题。';
@@ -52,7 +52,7 @@ function handoffReasonFor(analysis: ConversationAnalysis) {
 }
 
 function handoffCopyFor(analysis?: ConversationAnalysis) {
-  if (!analysis) return '可以，预约是免费的；提交后会由真人联系你，陪你把这件事继续聊下去。';
+  if (!analysis) return '可以，下面有“预约真人聊聊”的入口；提交后会由真人联系你，陪你把这件事继续聊下去。';
   const seed = [
     analysis.current_issue_id,
     analysis.user_turn_count,
@@ -92,7 +92,7 @@ export function replyPartsForDisplay(reply: string, analysis?: ConversationAnaly
 
 function isUnapprovedHandoffOffer(clause: string) {
   if (/(?:不|暂不|先不|不用|不想|无需|未必|不必).{0,4}(?:预约|找)(?:真人|导师|人工|咨询师)?/.test(clause)) return false;
-  return /(?:可以|建议|需要|不妨|欢迎).{0,8}(?:预约|找).{0,4}(?:真人|导师|人工|咨询师)|免费预约真人聊聊|(?:预约|找).{0,8}(?:真人|导师|人工|咨询师).{0,8}(?:更合适|会|能)|(?:下面|这里).{0,14}(?:预约|入口|按钮)|(?:提交后|提交以后|提交之后).{0,30}(?:真人|导师|人工|咨询师|联系|分配|处理)|(?:真人|导师).{0,14}(?:一对一聊|联系你)/.test(clause);
+  return /(?:可以|建议|需要|不妨|欢迎).{0,8}(?:预约|找).{0,4}(?:真人|导师|人工|咨询师)|(?:免费)?预约真人聊聊|(?:预约|找).{0,8}(?:真人|导师|人工|咨询师).{0,8}(?:更合适|会|能)|(?:下面|这里).{0,14}(?:预约|入口|按钮)|(?:提交后|提交以后|提交之后).{0,30}(?:真人|导师|人工|咨询师|联系|分配|处理)|(?:真人|导师).{0,14}(?:一对一聊|联系你)/.test(clause);
 }
 
 function removeUnapprovedHandoffOffers(reply: string) {
@@ -341,7 +341,7 @@ export function normalizeUserReply(reply: string, analysis?: ConversationAnalysi
   }
   let normalized = reply.replace(/提交后由运营人员在飞书(?:里|中)人工分配导师(?:并)?联系你[。！？!?]?/g, handoffCopyFor(analysis));
   normalized = replaceHandoffCopies(normalized, analysis);
-  if (!context.flashCardMode && analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && !/预约.{0,12}免费|真人导师.{0,12}联系|免费预约真人聊聊/.test(normalized)) {
+  if (!context.flashCardMode && analysis?.show_booking_button && analysis.booking_preference !== 'INTERESTED' && !analysis.ask_question && !/真人导师.{0,12}联系|预约真人聊聊|真人联系你/.test(normalized)) {
     const trimmed = normalized.trim().replace(/[。！？!?]+$/g, '');
     normalized = `${trimmed}${trimmed ? '。' : ''}${handoffCopyFor(analysis)}`;
   }

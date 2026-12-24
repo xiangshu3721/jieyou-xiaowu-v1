@@ -423,7 +423,7 @@ export function GrowthPage() {
           <article className="mirror-human-card">
             <div>
               <span className="watch-label">需要更深一步陪伴时</span>
-              <p>{deepInsight?.humanMentorNote || '如果有些消耗反复出现、想在更安全的空间里一对一理透，可以带着这份「最近的我」脉络，免费预约真人导师聊聊。'}</p>
+              <p>{deepInsight?.humanMentorNote || '如果有些消耗反复出现、想在更安全的空间里一对一理透，可以带着这份「最近的我」脉络，预约真人导师聊聊。'}</p>
             </div>
             <button type="button" className="secondary-button" onClick={goToBookingWithMirror}>带着脉络预约真人 →</button>
           </article>

@@ -48,7 +48,7 @@ function wait(milliseconds: number, signal?: AbortSignal) {
 
 function hasHumanServiceCta(text: string) {
   if (/(不(?:建议|适合|需要|推荐)|不要).{0,8}(真人|预约|导师)/.test(text)) return false;
-  return /将会有专门的导师好好倾听|真人服务|真人导师聊聊|预约真人|预约入口|找真人聊|免费预约真人聊聊|预约.{0,12}免费|真人导师.{0,12}联系|专门的导师.{0,12}(联系|倾听)/.test(text);
+  return /将会有专门的导师好好倾听|真人服务|真人导师聊聊|预约真人|预约入口|找真人聊|预约真人聊聊|真人导师.{0,12}联系|专门的导师.{0,12}(联系|倾听)/.test(text);
 }
 
 export function ChatPage() {
@@ -494,7 +494,7 @@ export function ChatPage() {
                     <img src={cardImageUrl(message.card.image)} alt={message.card.title} className="chat-drawn-card-img" loading="lazy" />
                   </div>}
                   {part}
-                  {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>免费预约真人聊聊</button>}
+                  {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>预约真人聊聊</button>}
                 </div>
               </div>)}
               {revealingAssistantId === message.id && <div className="message-row assistant assistant-replying-indicator" role="status" aria-label="正在继续回复"><span className="message-avatar-spacer" aria-hidden="true" /><div className="reply-typing-cue"><LoadingDots /></div></div>}
@@ -512,7 +512,7 @@ export function ChatPage() {
           </div>
           <div className="card-gate-actions">
             <button type="button" className="draw-card-pill card-gate-btn" disabled={sending || !session} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
-            <button type="button" className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+            <button type="button" className="human-entry" onClick={() => void moveToBooking()}>预约真人聊聊 →</button>
           </div>
         </section> : <>
           <div className="chat-options">
@@ -520,7 +520,7 @@ export function ChatPage() {
               <div className="chat-action-pills">
                 <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
               </div>
-              <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
+              <button className="human-entry" onClick={() => void moveToBooking()}>预约真人聊聊 →</button>
             </div>
           </div>
           <section className="composer-card">

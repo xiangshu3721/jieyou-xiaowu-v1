@@ -84,7 +84,7 @@ function normalizeLocalMirrorInsight(
     suggestHumanMentor: parsed?.suggestHumanMentor === true || userCount >= 8,
     humanMentorNote: typeof parsed?.humanMentorNote === 'string' && parsed.humanMentorNote.trim()
       ? parsed.humanMentorNote.trim().slice(0, 90)
-      : (userCount >= 8 ? '这些话题已经反复陪了你一阵子，如果想在更安全的空间里一对一理透，随时可以免费预约真人导师聊聊。' : ''),
+      : (userCount >= 8 ? '这些话题已经反复陪了你一阵子，如果想在更安全的空间里一对一理透，随时可以预约真人导师聊聊。' : ''),
   };
 }
 

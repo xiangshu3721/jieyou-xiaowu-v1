@@ -40,10 +40,10 @@ function detectMirrorConversionScenes(userTexts: string[], latestText: string): 
 
 function hasNaturalHumanInvitation(text: string): boolean {
   if (!text.trim()) return false;
-  if (/(?:不|先不|暂不|不用|不必|无需).{0,6}(?:预约|找)(?:真人|导师)/.test(text) && !/免费预约真人聊聊/.test(text)) {
+  if (/(?:不|先不|暂不|不用|不必|无需).{0,6}(?:预约|找)(?:真人|导师)/.test(text) && !/预约真人聊聊/.test(text)) {
     return false;
   }
-  return /免费预约真人聊聊|预约.{0,10}(?:真人|导师)|公益.{0,6}(?:真人)?导师|真人导师.{0,16}(?:一对一|陪伴|梳理|聊聊)|1v1.{0,8}(?:梳理|陪伴|空间)/.test(text);
+  return /预约真人聊聊|预约.{0,10}(?:真人|导师)|真人导师.{0,16}(?:一对一|陪伴|梳理|聊聊)|1v1.{0,8}(?:梳理|陪伴|空间)/.test(text);
 }
 
 export function safetyGateFor(body: Record<string, unknown>) {
@@ -233,7 +233,7 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
 
         if (mirrorStage === 'INVITE_READY' || mirrorStage === 'DIRECT_HANDOFF') {
           guidance.show_booking_button = true;
-          guidance.booking_button_text = '免费预约真人聊聊';
+          guidance.booking_button_text = '预约真人聊聊';
         } else {
           guidance.show_booking_button = false;
         }
@@ -241,9 +241,9 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
         const sceneNote = matchedScenes.length ? `已识别的高价值转化场景：${matchedScenes.join('、')}。` : '';
         const echoNote = hasInvitedBefore ? '（注：此前曾温和提过一次真人预约，如本轮确实聊出了更深一层的新突破，可换个贴合本轮新发现的角度轻轻二次呼应，切忌生硬催促。）' : '';
         const stageDirective = mirrorStage === 'DIRECT_HANDOFF'
-          ? '【当前阶段：DIRECT_HANDOFF · 直接承接真人意愿】用户已明确希望找真人聊聊：请先用 1-2 句温暖具体的共情接住对方，再自然告诉对方直接点击下方的「免费预约真人聊聊」，由公益真人导师一对一陪伴。'
+          ? '【当前阶段：DIRECT_HANDOFF · 直接承接真人意愿】用户已明确希望找真人聊聊：请先用 1-2 句温暖具体的共情接住对方，再自然告诉对方直接点击下方的「预约真人聊聊」，由真人导师一对一陪伴（注意：真人预约不是免费的，切勿承诺或提及“免费”“公益”）。'
           : mirrorStage === 'INVITE_READY'
-            ? `【当前阶段：INVITE_READY · 从容择机丝滑引导真人】${sceneNote}${echoNote}当前已聊满足够轮次，允许你在本轮按「深度看见 → 点破一层 → 托出真人场域价值 → 零压迫留白邀请」四步真人导师口吻，自然引导用户点击下方的「免费预约真人聊聊」（并说明想继续在这里多聊两句也随时欢迎）。如果用户本轮刚刚抛出一个全新的关键冲突、你判断还需要先共情厘清 1 轮才更丝滑，也可以本轮先不提预约、只做深度共情与 1 个高质量开放式提问。`
+            ? `【当前阶段：INVITE_READY · 从容择机丝滑引导真人】${sceneNote}${echoNote}当前已聊满足够轮次，允许你在本轮按「深度看见 → 点破一层 → 托出真人场域价值 → 零压迫留白邀请」四步真人导师口吻，自然引导用户点击下方的「预约真人聊聊」（注意：真人服务不是免费的，绝不要提及“免费”或“公益”；同时说明想继续在这里多聊两句也随时欢迎）。如果用户本轮刚刚抛出一个全新的关键冲突、你判断还需要先共情厘清 1 轮才更丝滑，也可以本轮先不提预约、只做深度共情与 1 个高质量开放式提问。`
             : '【当前阶段：EXPLORING · 镜像共情与开放式厘清】从容陪伴，严禁提前提及真人、导师或预约！请像温暖有洞察力的真人镜像导师一样，先用 1-2 句真诚共情接住用户眼前的拉扯与感受（绝不机械复述原话），结合当前卡牌的牌面或牌义，用 1 个自然有温度的开放式问题（了解事实/挖掘感受/0-10 分量化/换视角等）陪用户把核心卡点看清。';
 
         flashCardGuidance = `\n\n【当前探索卡牌（ASVA 镜像神通卡 · 卡牌+问诊模式，第 ${userTurnCount} 轮）】\n用户当前抽到的卡牌：${cardMeta}${meaningBlock}${mirrorRules}\n${stageDirective}`;
@@ -265,7 +265,7 @@ export async function handleChatRoutes(request: Request, url: URL, env: WorkerEn
       if (isFlashCardMode && analysis.safety_status === 'NO_SIGNAL_DETECTED' && analysis.handoff_state !== 'DECLINED') {
         if (mirrorStage === 'INVITE_READY' || mirrorStage === 'DIRECT_HANDOFF') {
           analysis.show_booking_button = true;
-          analysis.booking_button_text = '免费预约真人聊聊';
+          analysis.booking_button_text = '预约真人聊聊';
         } else {
           analysis.show_booking_button = false;
         }

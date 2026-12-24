@@ -460,7 +460,7 @@ export function analyzeConversation(latestText: string, contextText = '', option
     ask_question: askQuestion,
     no_more_questions: noMoreQuestions,
     show_booking_button: showBookingButton,
-    booking_button_text: showBookingButton ? '免费预约真人聊聊' : null,
+    booking_button_text: showBookingButton ? '预约真人聊聊' : null,
     booking_summary_ready: handoffReady,
     handoff_ready: handoffReady,
     conversation_state: conversationState,
