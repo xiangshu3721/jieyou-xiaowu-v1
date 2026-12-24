@@ -177,7 +177,7 @@ export function BookingPage() {
     <main className="form-page">
       <div className="page-heading booking-heading">
         <div className="form-page-top"><button className="back-button" type="button" onClick={goBack}>返回上一页</button></div>
-        <p className="eyebrow">免费真人预约</p>
+        <p className="eyebrow">真人导师预约</p>
         <h1>越详细，<br /><em>越容易被支持</em></h1>
         <p>别着急，慢慢写，我们会安排导师尽快来帮你的</p>
       </div>

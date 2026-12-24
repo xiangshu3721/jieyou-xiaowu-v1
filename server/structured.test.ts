@@ -68,7 +68,7 @@ describe('结构化 AI 输出校验', () => {
       ai_further_value: 'LOW',
       human_help_level: 'HIGH',
       no_more_questions: true,
-      booking_button_text: '免费预约真人聊聊',
+      booking_button_text: '预约真人聊聊',
       booking_summary_ready: true,
       assistant_reply: '这个事情找真人完整聊一次会更合适。',
     }));
@@ -78,7 +78,7 @@ describe('结构化 AI 输出校验', () => {
     expect(parsed?.analysis.ai_further_value).toBe('LOW');
     expect(parsed?.analysis.human_help_level).toBe('HIGH');
     expect(parsed?.analysis.no_more_questions).toBe(true);
-    expect(parsed?.analysis.booking_button_text).toBe('免费预约真人聊聊');
+    expect(parsed?.analysis.booking_button_text).toBe('预约真人聊聊');
   });
 
   it('模型输出异常时返回安全降级结果', () => {
@@ -405,7 +405,8 @@ describe('结构化 AI 输出校验', () => {
 
   it('把旧的真人服务流程句替换为温和的用户文案', () => {
     const normalized = normalizeUserReply('提交后由运营人员在飞书里人工分配导师并联系你。');
-    expect(normalized).toMatch(/预约.*免费/);
+    expect(normalized).toContain('预约真人聊聊');
+    expect(normalized).not.toContain('免费');
     expect(normalized).toMatch(/真人|导师/);
     expect(normalized).not.toContain('人工分配');
   });
@@ -429,7 +430,8 @@ describe('结构化 AI 输出校验', () => {
   it('真人交接话术区分主动要求，并引用快速交接的明确事实', () => {
     const direct = analyzeConversation('我想找真人导师聊聊', '', { issueId: 'direct-handoff' });
     const directReply = normalizeUserReply('我听到了。', direct);
-    expect(directReply).toContain('免费预约真人聊聊');
+    expect(directReply).toContain('预约真人聊聊');
+    expect(directReply).not.toContain('免费');
     expect(directReply).not.toMatch(/[？?]/);
     expect(directReply).not.toMatch(/撑了很久|事情可能有点复杂|一个人扛着/);
 
@@ -441,7 +443,8 @@ describe('结构化 AI 输出校验', () => {
     const quickReply = fallbackReply(quick);
     expect(quick.handoff_mode).toBe('QUICK_HANDOFF');
     expect(quickReply).toMatch(/睡眠|工作/);
-    expect(quickReply).toContain('免费预约真人聊聊');
+    expect(quickReply).toContain('预约真人聊聊');
+    expect(quickReply).not.toContain('免费');
     expect(quickReply).not.toMatch(/[？?]/);
     expect(quickReply).not.toMatch(/撑了很久|一个人扛着/);
   });

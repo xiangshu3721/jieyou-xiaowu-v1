@@ -82,7 +82,7 @@ describe('V2 triage upgrade regressions', () => {
 
   it('Stage 3: flash_card triage preserves warm mentor invitation with question and syncs booking button cleanly', async () => {
     let capturedSystemPrompt = '';
-    const warmMentorReply = '听下来其实挺清晰的——你并不是真的排斥赚钱，而是讨厌被迫迎合的感觉。文字里我们先照见了这层拉扯，想把这股劲真正松开，很适合点下面的免费预约真人聊聊，让公益真人导师一对一陪你理透；如果你还想先在这里多聊两句，我也一直在，你觉得呢？';
+    const warmMentorReply = '听下来其实挺清晰的——你并不是真的排斥赚钱，而是讨厌被迫迎合的感觉。文字里我们先照见了这层拉扯，想把这股劲真正松开，很适合点下面的预约真人聊聊，让真人导师一对一陪你理透；如果你还想先在这里多聊两句，我也一直在，你觉得呢？';
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
       capturedSystemPrompt = body.messages?.[0]?.content || '';
@@ -123,10 +123,11 @@ describe('V2 triage upgrade regressions', () => {
     expect(response.status).toBe(200);
     const payload = await response.json() as { reply: string; analysis: { show_booking_button: boolean; booking_button_text: string } };
     expect(capturedSystemPrompt).toContain('INVITE_READY');
-    expect(payload.reply).toContain('免费预约真人聊聊');
+    expect(payload.reply).toContain('预约真人聊聊');
+    expect(payload.reply).not.toContain('免费');
     expect(payload.reply).not.toContain('眼下最让你在意的是什么');
     expect(payload.analysis.show_booking_button).toBe(true);
-    expect(payload.analysis.booking_button_text).toBe('免费预约真人聊聊');
+    expect(payload.analysis.booking_button_text).toBe('预约真人聊聊');
   });
 
   it('Stage 3: flash_card keeps booking button hidden when AI chooses to keep exploring without mentioning human booking', async () => {

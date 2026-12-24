@@ -77,7 +77,7 @@ export function QuizPage() {
         </section>
 
         <section className="form-card triage-reassure-box">
-          <p>不想做题也没关系：你也可以直接去 <a href={appPath('/chat?action=draw')}>抽一张解忧卡</a>，或者 <a href={appPath('/booking')}>免费预约公益真人导师 1v1</a>。</p>
+          <p>不想做题也没关系：你也可以直接去 <a href={appPath('/chat?action=draw')}>抽一张解忧卡</a>，或者 <a href={appPath('/booking')}>预约真人导师 1v1</a>。</p>
         </section>
       </>}
 
@@ -134,9 +134,9 @@ export function QuizPage() {
           <div className="quiz-result-actions">
             {result.level === 'mild' ? <>
               <button className="primary-button large full" type="button" onClick={() => goToCardWithResult(result)}>抽一张解忧卡 · 5 分钟轻量梳理</button>
-              <button className="secondary-button full" type="button" onClick={() => goToBookingWithResult(result)}>免费预约公益真人导师 1v1</button>
+              <button className="secondary-button full" type="button" onClick={() => goToBookingWithResult(result)}>预约真人导师 1v1</button>
             </> : <>
-              <button className="primary-button large full" type="button" onClick={() => goToBookingWithResult(result)}>免费预约公益真人导师 1v1（自动带入简报）</button>
+              <button className="primary-button large full" type="button" onClick={() => goToBookingWithResult(result)}>预约真人导师 1v1（自动带入简报）</button>
               <button className="secondary-button full" type="button" onClick={() => goToCardWithResult(result)}>先抽一张解忧卡 · 5 分钟闪电梳理</button>
             </>}
             <button className="text-button" type="button" onClick={() => startQuiz(selectedQuiz)}>重新测一次</button>
