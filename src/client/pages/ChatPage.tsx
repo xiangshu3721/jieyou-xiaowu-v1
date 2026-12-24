@@ -65,6 +65,8 @@ export function ChatPage() {
   const [hasUnreadMirror, setHasUnreadMirror] = useState(false);
   const autoDrawHandledRef = useRef(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const chatDockRef = useRef<HTMLDivElement>(null);
+  const [dockHeight, setDockHeight] = useState(0);
   const mountedRef = useRef(true);
   const initialScrollPendingRef = useRef(false);
   const followReplyRef = useRef(true);
@@ -176,12 +178,26 @@ export function ChatPage() {
     })().catch(() => { if (mountedRef.current) setError('本地记录暂时无法打开，请检查浏览器存储权限。'); });
   }, []);
 
+  useEffect(() => {
+    const dock = chatDockRef.current;
+    if (!dock) return;
+    const measure = () => {
+      const nextHeight = Math.ceil(dock.getBoundingClientRect().height);
+      if (nextHeight > 0) setDockHeight((prev) => prev === nextHeight ? prev : nextHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [Boolean(activeCard), learningConsent, learningDeleteRetry]);
+
   useLayoutEffect(() => {
     const element = chatScrollRef.current;
     if (!element || (!initialScrollPendingRef.current && !followReplyRef.current)) return;
     initialScrollPendingRef.current = false;
     element.scrollTop = element.scrollHeight;
-  }, [messages.length, sending, sendingPhase, visibleReplyParts, revealingAssistantId]);
+  }, [messages.length, sending, sendingPhase, visibleReplyParts, revealingAssistantId, dockHeight]);
 
   function cancelReplyReveal() {
     if (replyRevealTimerRef.current !== null) {
@@ -455,7 +471,7 @@ export function ChatPage() {
 
   return <div className="app-shell">
     <main className={`chat-page ${scrolled ? 'is-scrolled' : ''}`}>
-      <div ref={chatScrollRef} className={`chat-scroll ${visibleMessages.length ? 'has-messages' : ''}`} onScroll={(event) => {
+      <div ref={chatScrollRef} className={`chat-scroll ${visibleMessages.length ? 'has-messages' : ''}`} style={dockHeight > 0 ? { paddingBottom: `${dockHeight + 28}px` } : undefined} onScroll={(event) => {
         const element = event.currentTarget;
         setScrolled(element.scrollTop > 48);
         followReplyRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
@@ -488,7 +504,7 @@ export function ChatPage() {
         </section>}
         {error && <div className="inline-error" role="alert">{error}</div>}
       </div>
-      <div className="chat-dock">
+      <div ref={chatDockRef} className="chat-dock">
         {!activeCard ? <section className="card-gate-box" aria-label="先抽一张解忧卡">
           <div className="card-gate-copy">
             <strong>先抽一张解忧卡，再开始倾诉</strong>
@@ -502,7 +518,7 @@ export function ChatPage() {
           <div className="chat-options">
             <div className="quick-prompts-heading">
               <div className="chat-action-pills">
-                <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>换一张解忧卡</button>
+                <button type="button" className="draw-card-pill" disabled={sending} onClick={() => void performDrawCard()}>抽一张解忧卡</button>
               </div>
               <button className="human-entry" onClick={() => void moveToBooking()}>免费预约真人聊聊 →</button>
             </div>
