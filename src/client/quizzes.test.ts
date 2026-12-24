@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateQuiz, LIGHT_QUIZZES } from './data/quizzes.js';
+import { evaluateQuiz, formatBookingConcernWithAttribution, LIGHT_QUIZZES } from './data/quizzes.js';
 
 describe('V2 light self-check quizzes', () => {
   it('provides exactly 3 lightweight non-clinical self-check quizzes', () => {
@@ -24,5 +24,18 @@ describe('V2 light self-check quizzes', () => {
     expect(high.score).toBe(16);
     expect(high.level).toBe('high');
     expect(high.bookingPrefill).toContain('睡眠质量自测');
+  });
+
+  it('formats booking concern with source attribution and drawn card without duplicating prefix', () => {
+    const formatted = formatBookingConcernWithAttribution('最近工作和关系都在消耗我。', {
+      source: '卡牌聊天引导',
+      cardLabel: '高维牌·破维之眼',
+      updatedAt: '2026-12-24T06:00:00.000Z',
+    });
+    expect(formatted).toBe('【来源：卡牌聊天引导｜最近抽卡：高维牌·破维之眼】\n最近工作和关系都在消耗我。');
+    expect(formatBookingConcernWithAttribution(formatted, {
+      source: '聊天直达',
+      updatedAt: '2026-12-24T06:01:00.000Z',
+    })).toBe(formatted);
   });
 });

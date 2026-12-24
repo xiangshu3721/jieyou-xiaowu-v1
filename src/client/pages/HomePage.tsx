@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { appPath, growthEnabled } from '../api.js';
-import { listQuizHistory } from '../data/quizzes.js';
+import { apiBaseUrl, appPath, growthEnabled } from '../api.js';
+import { listQuizHistory, saveBookingAttribution } from '../data/quizzes.js';
 import { hasUnreadMirrorInsight } from '../growth-local.js';
+import { trackOperationsFunnelEvent } from '../operations-analytics.js';
 import { getOrCreateSession, listMessages } from '../storage.js';
 
 export function HomePage() {
@@ -76,7 +77,11 @@ export function HomePage() {
           <p>焦虑、情绪低落、睡眠三套轻自测，匿名出结果，帮你看清当下消耗。</p>
           <span className="triage-entry-cta">开始自测 →</span>
         </button>
-        <button type="button" className="home-triage-card home-triage-card-human" onClick={() => openPath('/booking')}>
+        <button type="button" className="home-triage-card home-triage-card-human" onClick={() => {
+          saveBookingAttribution({ source: '首页直约' });
+          trackOperationsFunnelEvent(apiBaseUrl, 'BOOKING_CTA_CLICKED');
+          openPath('/booking');
+        }}>
           <span className="triage-pill">深度梳理</span>
           <strong>预约真人导师</strong>
           <p>事情比较复杂或想深入聊透时，直接预约真人导师 1v1 倾听与陪伴。</p>

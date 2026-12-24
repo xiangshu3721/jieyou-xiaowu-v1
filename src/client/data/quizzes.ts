@@ -36,6 +36,15 @@ export interface TriageDraft {
   createdAt: string;
 }
 
+export type BookingAttributionSource = '卡牌聊天引导' | '聊天直达' | '3分钟自测' | '最近的我' | '首页直约';
+
+export interface BookingAttribution {
+  source: BookingAttributionSource;
+  cardLabel?: string;
+  quizLabel?: string;
+  updatedAt: string;
+}
+
 export interface QuizHistoryEntry {
   quizId: QuizId;
   quizTitle: string;
@@ -48,6 +57,7 @@ export interface QuizHistoryEntry {
 
 const TRIAGE_DRAFT_KEY = 'jieyou_v2_triage_draft';
 const QUIZ_HISTORY_KEY = 'jieyou_v2_quiz_history';
+const BOOKING_ATTRIBUTION_KEY = 'jieyou_v2_booking_attribution';
 
 const frequencyOptions: QuizOption[] = [
   { label: '几乎没有', score: 0 },
@@ -239,4 +249,46 @@ export function clearQuizHistory() {
   try {
     localStorage.removeItem(QUIZ_HISTORY_KEY);
   } catch { /* ignore */ }
+}
+
+export function saveBookingAttribution(input: Omit<BookingAttribution, 'updatedAt'>) {
+  const value: BookingAttribution = { ...input, updatedAt: new Date().toISOString() };
+  try {
+    sessionStorage.setItem(BOOKING_ATTRIBUTION_KEY, JSON.stringify(value));
+  } catch { /* ignore */ }
+}
+
+export function readBookingAttribution(): BookingAttribution | null {
+  try {
+    const raw = sessionStorage.getItem(BOOKING_ATTRIBUTION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<BookingAttribution>;
+    if (typeof parsed.source === 'string' && parsed.source.trim()) {
+      return {
+        source: parsed.source as BookingAttributionSource,
+        cardLabel: typeof parsed.cardLabel === 'string' && parsed.cardLabel.trim() ? parsed.cardLabel.trim() : undefined,
+        quizLabel: typeof parsed.quizLabel === 'string' && parsed.quizLabel.trim() ? parsed.quizLabel.trim() : undefined,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearBookingAttribution() {
+  try {
+    sessionStorage.removeItem(BOOKING_ATTRIBUTION_KEY);
+  } catch { /* ignore */ }
+}
+
+export function formatBookingConcernWithAttribution(concern: string, attribution: BookingAttribution | null): string {
+  const trimmed = concern.trim();
+  if (!attribution || !trimmed) return trimmed;
+  if (/^【来源：/.test(trimmed)) return trimmed;
+  const parts = [`来源：${attribution.source}`];
+  if (attribution.cardLabel) parts.push(`最近抽卡：${attribution.cardLabel}`);
+  if (attribution.quizLabel) parts.push(`自测：${attribution.quizLabel}`);
+  return `【${parts.join('｜')}】\n${trimmed}`;
 }

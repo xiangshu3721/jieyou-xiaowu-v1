@@ -5,6 +5,7 @@ import {
   validAnalyticsIdentifier,
   validAnalyticsTimestamp,
   validAnalyticsTotal,
+  validFunnelEventType,
   validTopic,
   type OperationsStore,
 } from '../../server/operations-analytics.js';
@@ -100,6 +101,21 @@ async function recordOperationsBooking(env: WorkerEnv, body: Record<string, unkn
   return true;
 }
 
+async function recordOperationsFunnelEvent(env: WorkerEnv, body: Record<string, unknown>, deps: HandlerDeps) {
+  const store = operationsStoreFor(env, deps);
+  const identity = analyticsIdentity(body);
+  if (!store?.recordFunnelEvent || !identity || !env.OPERATIONS_HASH_SECRET || !validFunnelEventType(body.eventType)) return false;
+  const occurredAt = validAnalyticsTimestamp(body.occurredAt) ? String(body.occurredAt) : new Date().toISOString();
+  await store.recordFunnelEvent({
+    event_key: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `funnel:${identity.sessionId}:${body.eventType}`),
+    event_type: body.eventType,
+    visitor_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `visitor:${identity.visitorId}`),
+    session_hash: await protectedAnalyticsHash(env.OPERATIONS_HASH_SECRET, `session:${identity.sessionId}`),
+    occurred_at: occurredAt,
+  });
+  return true;
+}
+
 export async function handleOperationsRoutes(request: Request, url: URL, env: WorkerEnv, deps: HandlerDeps): Promise<Response | null> {
   const allowAll = Boolean(deps.allowAllOrigins);
 
@@ -130,6 +146,16 @@ export async function handleOperationsRoutes(request: Request, url: URL, env: Wo
       const requestId = stringValue(body.requestId, 80);
       const receipt = stringValue(body.receipt, 200);
       const stored = requestId && receipt ? await recordOperationsBooking(env, body, requestId, receipt, deps) : false;
+      return stored ? new Response(null, { status: 204 }) : json(400, { error: '运营统计事件格式不正确', code: 'OPERATIONS_EVENT_INVALID' }, request, allowAll);
+    } catch {
+      return json(503, { error: '运营统计暂时不可用', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request, allowAll);
+    }
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/operations/event') {
+    if (env.OPERATIONS_ENABLED !== 'true') return new Response(null, { status: 204 });
+    try {
+      const stored = await recordOperationsFunnelEvent(env, await readBody(request), deps);
       return stored ? new Response(null, { status: 204 }) : json(400, { error: '运营统计事件格式不正确', code: 'OPERATIONS_EVENT_INVALID' }, request, allowAll);
     } catch {
       return json(503, { error: '运营统计暂时不可用', code: 'OPERATIONS_STORE_UNAVAILABLE' }, request, allowAll);

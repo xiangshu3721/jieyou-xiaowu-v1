@@ -146,3 +146,29 @@ export async function sendOperationsBooking(baseUrl: string, identity: Operation
     });
   } catch { /* Booking is already confirmed; analytics retries on a user retry. */ }
 }
+
+export type ClientFunnelEventType =
+  | 'CARD_DRAWN'
+  | 'QUIZ_COMPLETED'
+  | 'MIRROR_VIEWED'
+  | 'BOOKING_CTA_SHOWN'
+  | 'BOOKING_CTA_CLICKED';
+
+/** Fires at most once per anonymous browser session per event type; never sends chat text or PII. */
+export function trackOperationsFunnelEvent(baseUrl: string, eventType: ClientFunnelEventType) {
+  try {
+    const identity = operationsIdentity();
+    const dedupeKey = `jieyou-ops-funnel:${identity.sessionId}:${eventType}`;
+    if (safeGet(sessionStorage, dedupeKey) === '1') return;
+    safeSet(sessionStorage, dedupeKey, '1');
+    void fetch(`${baseUrl}/api/operations/event`, {
+      method: 'POST', keepalive: true,
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify({
+        operationsAnalytics: identity,
+        eventType,
+        occurredAt: new Date().toISOString(),
+      }),
+    }).catch(() => undefined);
+  } catch { /* Analytics must never affect user experience. */ }
+}

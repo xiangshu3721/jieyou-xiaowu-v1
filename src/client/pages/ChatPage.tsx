@@ -5,12 +5,12 @@ import { api, apiBaseUrl, appBaseUrl, appPath, growthEnabled } from '../api.js';
 import { BottomTabBar } from '../components/BottomTabBar.js';
 import { canShowBookingCtaForMessage, FIRST_WELCOME_MESSAGE_ID, messagesForDisplay, replyPartsForDisplay } from '../chat-messages.js';
 import { ASVA_CARDS, cardImageUrl, drawOneCard, type AsvaCard } from '../data/cards.js';
-import { listQuizHistory } from '../data/quizzes.js';
+import { listQuizHistory, saveBookingAttribution, type BookingAttributionSource } from '../data/quizzes.js';
 import { readAppRoute } from '../router.js';
 import { getGrowthConsent, getGrowthId, sendGrowthEvent } from '../growth.js';
 import { hasUnreadMirrorInsight, readLocalWatch } from '../growth-local.js';
 import { deleteLearningSession, getLearningConsent, getLearningSessionId, LearningMetricsTracker, sendLearningEvent, sendLearningReview, setLearningConsent } from '../learning.js';
-import { beaconOperationsCheckpoints, checkpointOperationsTurn, flushOperationsCheckpoints, setOperationsCheckpointTopic } from '../operations-analytics.js';
+import { beaconOperationsCheckpoints, checkpointOperationsTurn, flushOperationsCheckpoints, setOperationsCheckpointTopic, trackOperationsFunnelEvent } from '../operations-analytics.js';
 import { requestSafetyGate } from '../safety-gate.js';
 import { addMessage, clearLocalMessages, createFreshIssue, getOrCreateSession, issueFromAnalysis, listMessages, moveMessageToIssue, saveSessionLifecycle, saveSessionUnderstanding, shouldStartFreshIssueAfterBooking, type LocalMessage, type LocalSession } from '../storage.js';
 
@@ -123,7 +123,7 @@ export function ChatPage() {
     return fresh.issue_id;
   }
 
-  async function moveToBooking(preparedIssueId?: string) {
+  async function moveToBooking(preparedIssueId?: string, source: BookingAttributionSource = '聊天直达') {
     if (!session || bookingGatePendingRef.current) return;
     bookingGatePendingRef.current = true;
     setError('');
@@ -139,6 +139,11 @@ export function ChatPage() {
         setMessages(messagesRef.current);
         return;
       }
+      saveBookingAttribution({
+        source,
+        cardLabel: activeCard ? `${activeCard.category}·${activeCard.title}` : undefined,
+      });
+      trackOperationsFunnelEvent(apiBaseUrl, 'BOOKING_CTA_CLICKED');
       learningTrackerRef.current.markBookingClicked();
       emitLearningEvent('booking_clicked', { entry: 'chat' });
       location.href = appPath('/booking');
@@ -297,6 +302,7 @@ export function ChatPage() {
       messagesRef.current = [...messagesRef.current, cardMessage];
       setMessages(messagesRef.current);
       setActiveCard(drawn);
+      trackOperationsFunnelEvent(apiBaseUrl, 'CARD_DRAWN');
     } catch {
       if (mountedRef.current) setError('抽卡记录保存失败，请稍后重试。');
     }
@@ -398,7 +404,10 @@ export function ChatPage() {
       learningTrackerRef.current.recordAnalysis(result.analysis);
       growthAnalysisRef.current = result.analysis;
       maybeRecordGrowthEvent(result.analysis, nextIssue.issue_id);
-      if (result.analysis.show_booking_button && !hadBookingButton) emitLearningEvent('booking_cta_shown', { route: result.analysis.routing });
+      if (result.analysis.show_booking_button) {
+        trackOperationsFunnelEvent(apiBaseUrl, 'BOOKING_CTA_SHOWN');
+        if (!hadBookingButton) emitLearningEvent('booking_cta_shown', { route: result.analysis.routing });
+      }
       emitLearningEvent('chat_turn', { state: result.analysis.conversation_state, route: result.analysis.routing, topic: result.analysis.primary_topic });
       setMessages(messagesRef.current);
       setHasUnreadMirror(hasUnreadMirrorInsight(messagesRef.current, listQuizHistory()));
@@ -494,7 +503,7 @@ export function ChatPage() {
                     <img src={cardImageUrl(message.card.image)} alt={message.card.title} className="chat-drawn-card-img" loading="lazy" />
                   </div>}
                   {part}
-                  {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking()}>预约真人聊聊</button>}
+                  {index === 0 && canShowBookingCtaForMessage(message, session) && (message.bookingCta ?? hasHumanServiceCta(message.content)) && <button className="message-cta" type="button" onClick={() => void moveToBooking(undefined, '卡牌聊天引导')}>预约真人聊聊</button>}
                 </div>
               </div>)}
               {revealingAssistantId === message.id && <div className="message-row assistant assistant-replying-indicator" role="status" aria-label="正在继续回复"><span className="message-avatar-spacer" aria-hidden="true" /><div className="reply-typing-cue"><LoadingDots /></div></div>}
